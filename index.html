@@ -1,0 +1,1126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <link rel="icon" href="data:,">
+    <title>Somaliland HydroIntel Pro — National Subsurface &amp; Aquifer Intelligence</title>
+
+    <!-- Google Fonts: Inter, Outfit, JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Leaflet 1.9.4 CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+    <!-- FontAwesome 6.4.0 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" crossorigin="anonymous" />
+
+    <!-- Chart.js 4.x -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+
+    <!-- App Stylesheet -->
+    <link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+    <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite">
+        <div class="loading-card">
+            <div class="loading-spinner" aria-hidden="true"></div>
+            <div class="loading-title">Somaliland HydroIntel Pro</div>
+            <div class="loading-sub">Loading national COP-30 terrain &amp; Tier-1 SWALIM aquifer grid...</div>
+        </div>
+    </div>
+
+    <div id="app-shell" class="app-shell">
+        <!-- Full-bleed Map Canvas -->
+        <main id="map" class="map-canvas" aria-label="Somaliland National Subsurface GIS Map"></main>
+
+        <!-- Top Floating Glassmorphic Command Bar -->
+        <header class="command-bar" role="banner">
+            <div class="brand-cluster">
+                <div class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 32 32" width="22" height="22" fill="none">
+                        <path d="M16 3C16 3 7 13.2 7 19.5C7 24.47 11.03 28.5 16 28.5C20.97 28.5 25 24.47 25 19.5C25 13.2 16 3 16 3Z" stroke="currentColor" stroke-width="2" fill="rgba(56,189,248,0.18)"/>
+                        <path d="M10.5 20.5C12.2 19 14.2 19 16 20.5C17.8 22 19.8 22 21.5 20.5" stroke="#06d6a0" stroke-width="1.8" stroke-linecap="round"/>
+                        <path d="M11.5 24C13 23 14.5 23 16 24C17.5 25 19 25 20.5 24" stroke="#38bdf8" stroke-width="1.6" stroke-linecap="round"/>
+                    </svg>
+                </div>
+                <div class="brand-copy">
+                    <div class="brand-title-row">
+                        <span class="brand-title">Somaliland HydroIntel</span>
+                        <span class="brand-pro-badge">PRO</span>
+                    </div>
+                    <p class="brand-subtitle">National Subsurface &amp; Aquifer Intelligence</p>
+                </div>
+            </div>
+
+            <!-- Live Autocomplete Geospatial Search -->
+            <div class="search-cluster">
+                <div class="search-input-wrap">
+                    <i class="fa-solid fa-magnifying-glass search-icon" aria-hidden="true"></i>
+                    <input
+                        id="site-search"
+                        type="search"
+                        class="search-input"
+                        placeholder="Search city, region, borehole, or 9.56, 44.06..."
+                        autocomplete="off"
+                        aria-label="Search cities, regions, boreholes, or coordinates"
+                        aria-controls="search-results"
+                        aria-expanded="false"
+                    />
+                    <button id="search-clear" type="button" class="search-clear-btn" aria-label="Clear search" hidden>
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                    <kbd class="search-kbd" aria-hidden="true">/</kbd>
+                </div>
+                <div id="search-results" class="search-popover" role="listbox" aria-label="Geospatial search suggestions" hidden></div>
+            </div>
+
+            <!-- Mode Switcher Segmented Control -->
+            <nav class="mode-switcher" aria-label="Aquifer Visualization Mode">
+                <button type="button" class="mode-btn is-active" data-mode="depth" aria-pressed="true">
+                    <i class="fa-solid fa-arrow-down-short-wide" aria-hidden="true"></i>
+                    <span>Depth (m)</span>
+                </button>
+                <button type="button" class="mode-btn" data-mode="yield" aria-pressed="false">
+                    <i class="fa-solid fa-droplet" aria-hidden="true"></i>
+                    <span>Quantity (m³)</span>
+                </button>
+                <button type="button" class="mode-btn" data-mode="compare" aria-pressed="false">
+                    <i class="fa-solid fa-table-columns" aria-hidden="true"></i>
+                    <span>Split Compare</span>
+                </button>
+                <button type="button" class="mode-btn" data-mode="sat_targets" aria-pressed="false">
+                    <i class="fa-solid fa-satellite" aria-hidden="true"></i>
+                    <span>Satellite Scan</span>
+                </button>
+            </nav>
+
+            <!-- Quick Actions -->
+            <div class="actions-cluster">
+                <button id="btn-draw-transect" type="button" class="cmd-btn" aria-pressed="false" title="Draw custom A → B hydrogeological cross-section on map">
+                    <i class="fa-solid fa-wave-square" aria-hidden="true"></i>
+                    <span class="cmd-btn-label">Cross-Section Draw</span>
+                </button>
+
+                <button id="btn-methodology" type="button" class="cmd-btn" title="View model calibration &amp; methodology">
+                    <i class="fa-solid fa-book-open" aria-hidden="true"></i>
+                    <span class="cmd-btn-label">Methodology</span>
+                </button>
+
+                <div class="export-dropdown" id="export-dropdown">
+                    <button id="btn-export" type="button" class="cmd-btn cmd-btn-accent" aria-haspopup="menu" aria-expanded="false">
+                        <i class="fa-solid fa-file-export" aria-hidden="true"></i>
+                        <span class="cmd-btn-label">Export</span>
+                        <i class="fa-solid fa-chevron-down chevron-sm" aria-hidden="true"></i>
+                    </button>
+                    <div id="export-menu" class="dropdown-menu" role="menu" aria-label="Export options" hidden>
+                        <button type="button" class="dropdown-item" role="menuitem" id="action-print-dossier">
+                            <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
+                            <span>Print / PDF Dossier</span>
+                        </button>
+                        <button type="button" class="dropdown-item" role="menuitem" id="action-export-geojson">
+                            <i class="fa-solid fa-draw-polygon" aria-hidden="true"></i>
+                            <span>Export Site GeoJSON</span>
+                        </button>
+                        <button type="button" class="dropdown-item" role="menuitem" id="action-export-csv">
+                            <i class="fa-solid fa-table" aria-hidden="true"></i>
+                            <span>Export Boreholes CSV</span>
+                        </button>
+                        <div class="dropdown-divider" role="separator"></div>
+                        <button type="button" class="dropdown-item" role="menuitem" id="action-copy-link">
+                            <i class="fa-solid fa-link" aria-hidden="true"></i>
+                            <span>Copy Share Link</span>
+                        </button>
+                    </div>
+                </div>
+
+                <button id="btn-toggle-drawer" type="button" class="cmd-btn cmd-btn-icon" aria-expanded="true" aria-controls="intel-drawer" title="Toggle Intelligence Drawer">
+                    <i class="fa-solid fa-sidebar-flip fa-table-list" aria-hidden="true"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Top-Left Map Controls HUD -->
+        <aside class="hud-top-left" aria-label="Map Layers and Basemap Controls">
+            <div class="hud-card basemap-card">
+                <div class="hud-card-label">Basemap</div>
+                <div class="pill-group" role="group" aria-label="Basemap selection">
+                    <button type="button" class="pill-btn is-active" data-basemap="googleHybrid" aria-pressed="true">Google Hybrid</button>
+                    <button type="button" class="pill-btn" data-basemap="googleSat" aria-pressed="false">Satellite</button>
+                    <button type="button" class="pill-btn" data-basemap="googleTerrain" aria-pressed="false">Terrain</button>
+                    <button type="button" class="pill-btn" data-basemap="esri" aria-pressed="false">Esri</button>
+                    <button type="button" class="pill-btn" data-basemap="dark" aria-pressed="false">Dark</button>
+                </div>
+                <div class="region-jump-wrap">
+                    <label for="region-jump" class="hud-card-label region-jump-label">Region</label>
+                    <select id="region-jump" class="region-jump-select" aria-label="Quick jump to Somaliland region">
+                        <option value="all">All Somaliland</option>
+                        <option value="hargeisa">Hargeisa · Maroodi Jeex</option>
+                        <option value="borama">Borama · Awdal</option>
+                        <option value="berbera">Berbera · Sahil</option>
+                        <option value="burao">Burao · Togdheer</option>
+                        <option value="erigavo">Erigavo · Sanaag</option>
+                        <option value="lasanod">Las Anod · Sool</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="hud-card layers-card">
+                <div class="layers-row">
+                    <div class="chip-group" role="group" aria-label="Vector overlay toggles">
+                        <button type="button" class="layer-chip is-active" data-layer="borders" aria-pressed="true">
+                            <span class="chip-dot chip-dot-border"></span>
+                            <span>Borders</span>
+                        </button>
+                        <button type="button" class="layer-chip is-active" data-layer="contours" aria-pressed="true">
+                            <span class="chip-dot chip-dot-contour"></span>
+                            <span>Contours</span>
+                        </button>
+                        <button type="button" class="layer-chip is-active" data-layer="wadis" aria-pressed="true">
+                            <span class="chip-dot chip-dot-wadi"></span>
+                            <span>Wadis</span>
+                        </button>
+                        <button type="button" class="layer-chip is-active" data-layer="boreholes" aria-pressed="true">
+                            <span class="chip-dot chip-dot-bh"></span>
+                            <span>Boreholes</span>
+                        </button>
+                        <button type="button" class="layer-chip is-active" data-layer="faults" aria-pressed="true">
+                            <span class="chip-dot chip-dot-fault"></span>
+                            <span>Faults</span>
+                        </button>
+                        <button type="button" class="layer-chip" data-layer="lineaments" aria-pressed="false">
+                            <span class="chip-dot chip-dot-lineament"></span>
+                            <span>Lineaments</span>
+                        </button>
+                        <button type="button" class="layer-chip is-active" data-layer="targets" aria-pressed="true">
+                            <span class="chip-dot chip-dot-target"></span>
+                            <span>Targets</span>
+                        </button>
+                        <button type="button" class="layer-chip is-active" data-layer="swims" aria-pressed="true">
+                            <span class="chip-dot chip-dot-swims"></span>
+                            <span>SWIMS (--)</span>
+                        </button>
+                        <button type="button" class="layer-chip is-active" data-layer="ves" aria-pressed="true">
+                            <span class="chip-dot chip-dot-ves"></span>
+                            <span>VES (--)</span>
+                        </button>
+                    </div>
+
+                    <div class="opacity-control">
+                        <label for="opacity-slider" class="opacity-label">
+                            <span>Raster</span>
+                            <span id="opacity-value" class="mono-val">68%</span>
+                        </label>
+                        <input id="opacity-slider" type="range" min="0" max="100" value="68" class="opacity-slider" aria-label="Raster overlay opacity">
+                    </div>
+                </div>
+            </div>
+
+            <div id="sat-submode-card" class="hud-card sat-submode-card" hidden>
+                <div class="hud-card-label">WATEX™ &amp; Geo</div>
+                <div class="pill-group" role="group" aria-label="Satellite and geophysics sensor modes">
+                    <button type="button" class="pill-btn submode-btn is-active" data-mode="sat_targets" aria-pressed="true">WATEX Targets</button>
+                    <button type="button" class="pill-btn submode-btn" data-mode="sat_lband" aria-pressed="false">ALOS L-Band</button>
+                    <button type="button" class="pill-btn submode-btn" data-mode="sat_sar" aria-pressed="false">Sentinel-1 SAR</button>
+                    <button type="button" class="pill-btn submode-btn" data-mode="sat_moisture" aria-pressed="false">Dry Moisture</button>
+                    <button type="button" class="pill-btn submode-btn" data-mode="sat_thermal" aria-pressed="false">Thermal LST</button>
+                    <button type="button" class="pill-btn submode-btn" data-mode="gwpz" aria-pressed="false">GWPZ Index</button>
+                    <button type="button" class="pill-btn submode-btn" data-mode="recharge" aria-pressed="false">Recharge</button>
+                    <button type="button" class="pill-btn submode-btn" data-mode="mag_anomaly" aria-pressed="false">Aeromag (EMAG2)</button>
+                    <button type="button" class="pill-btn submode-btn" data-mode="basement_depth" aria-pressed="false">Basement Depth</button>
+                </div>
+            </div>
+
+            <div id="transect-hint-banner" class="transect-banner" hidden>
+                <span class="pulse-dot" aria-hidden="true"></span>
+                <span>Click <strong>Point A</strong> then <strong>Point B</strong> on the map to slice cross-section</span>
+                <button type="button" id="btn-cancel-transect" class="transect-cancel-btn">Cancel</button>
+            </div>
+        </aside>
+
+        <!-- Bottom-Left Colorbar Legend & Live Cursor Telemetry -->
+        <aside class="hud-bottom-left" aria-label="Legend and Live Cursor Telemetry">
+            <div id="legend-card" class="hud-card legend-card">
+                <div class="legend-header">
+                    <span id="legend-title" class="legend-title">Static Water Level (m bgl)</span>
+                    <span id="legend-unit" class="legend-unit mono-val">m below ground</span>
+                </div>
+                <div id="legend-bars" class="legend-bars">
+                    <!-- Populated dynamically by ui-controller.js per mode -->
+                </div>
+            </div>
+
+            <div id="cursor-telemetry" class="telemetry-pill" aria-live="polite">
+                <span class="telemetry-item"><i class="fa-solid fa-crosshairs" aria-hidden="true"></i> <span id="tel-coords">9.7100°N, 44.0800°E</span></span>
+                <span class="telemetry-sep">|</span>
+                <span class="telemetry-item">Elev: <strong id="tel-elev">--</strong></span>
+                <span class="telemetry-sep">|</span>
+                <span class="telemetry-item">SWL: <strong id="tel-swl">--</strong></span>
+                <span class="telemetry-sep">|</span>
+                <span class="telemetry-item">Yield: <strong id="tel-yield">--</strong></span>
+            </div>
+        </aside>
+
+        <!-- Collapsible Right Intelligence Drawer -->
+        <aside id="intel-drawer" class="intel-drawer" aria-label="Subsurface Site Intelligence Drawer">
+            <div class="drawer-tabs" role="tablist" aria-label="Intelligence views">
+                <button type="button" class="drawer-tab is-active" role="tab" id="tab-btn-dossier" data-tab="dossier" aria-selected="true" aria-controls="panel-dossier">
+                    <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+                    <span>Dossier</span>
+                </button>
+                <button type="button" class="drawer-tab" role="tab" id="tab-btn-transect" data-tab="transect" aria-selected="false" aria-controls="panel-transect">
+                    <i class="fa-solid fa-chart-area" aria-hidden="true"></i>
+                    <span>Profile</span>
+                </button>
+                <button type="button" class="drawer-tab" role="tab" id="tab-btn-economics" data-tab="economics" aria-selected="false" aria-controls="panel-economics">
+                    <i class="fa-solid fa-solar-panel" aria-hidden="true"></i>
+                    <span>CapEx</span>
+                </button>
+                <button type="button" class="drawer-tab" role="tab" id="tab-btn-boreholes" data-tab="boreholes" aria-selected="false" aria-controls="panel-boreholes">
+                    <i class="fa-solid fa-database" aria-hidden="true"></i>
+                    <span>Wells</span>
+                </button>
+                <button type="button" class="drawer-tab" role="tab" id="tab-btn-satellite" data-tab="satellite" aria-selected="false" aria-controls="panel-satellite">
+                    <i class="fa-solid fa-satellite" aria-hidden="true"></i>
+                    <span>Sat Scan</span>
+                </button>
+                <button type="button" class="drawer-tab" role="tab" id="tab-btn-tier2" data-tab="tier2" aria-selected="false" aria-controls="panel-tier2">
+                    <i class="fa-solid fa-microscope" aria-hidden="true"></i>
+                    <span>Field Lab</span>
+                </button>
+            </div>
+
+            <div class="drawer-body" id="drawer-body">
+                <!-- TAB 1: SITE DOSSIER -->
+                <section id="panel-dossier" class="tab-panel is-active" role="tabpanel" aria-labelledby="tab-btn-dossier">
+                    <div class="dossier-header-card">
+                        <div class="dossier-title-row">
+                            <div>
+                                <div class="eyebrow">ACTIVE SITE TARGET</div>
+                                <h2 id="dossier-location-name" class="dossier-location">Geed Deeble Wellfield</h2>
+                            </div>
+                            <span id="dossier-feasibility-badge" class="feasibility-badge badge-high">High Viability</span>
+                        </div>
+                        <div class="dossier-meta-strip">
+                            <span id="dossier-coords" class="mono-pill">9.7100°N, 44.0800°E</span>
+                            <span id="dossier-elev" class="mono-pill">Elev: -- m</span>
+                            <span id="dossier-gwpz" class="mono-pill">GWPZ: --/100</span>
+                        </div>
+                    </div>
+
+                    <!-- 4 Crisp KPI Cards -->
+                    <div class="kpi-grid">
+                        <article class="kpi-card">
+                            <div class="kpi-label">Static Water Level</div>
+                            <div class="kpi-value" id="kpi-swl">-- <span class="kpi-unit">m bgl</span></div>
+                            <div class="uncertainty-bar-wrap">
+                                <div class="uncertainty-track">
+                                    <div id="kpi-swl-band" class="uncertainty-band" style="left: 20%; width: 50%;"></div>
+                                    <div id="kpi-swl-marker" class="uncertainty-marker" style="left: 45%;"></div>
+                                </div>
+                                <div id="kpi-swl-range" class="kpi-sub mono-val">P10–P90: -- to -- m</div>
+                            </div>
+                        </article>
+
+                        <article class="kpi-card">
+                            <div class="kpi-label">Recommended Drill Depth</div>
+                            <div class="kpi-value" id="kpi-drill">-- <span class="kpi-unit">m</span></div>
+                            <div id="kpi-drill-range" class="kpi-sub mono-val">P10–P90: -- to -- m</div>
+                            <div class="kpi-hint">Includes aquifer penetration margin</div>
+                        </article>
+
+                        <article class="kpi-card">
+                            <div class="kpi-label">Sustainable Output</div>
+                            <div class="kpi-value" id="kpi-yield-hr">-- <span class="kpi-unit">m³/hr</span></div>
+                            <div id="kpi-yield-day" class="kpi-sub mono-val">-- m³/day (20h pump)</div>
+                            <div id="kpi-yield-year" class="kpi-hint mono-val">-- m³/yr</div>
+                        </article>
+
+                        <article class="kpi-card">
+                            <div class="kpi-label">Aquifer Storage</div>
+                            <div class="kpi-value" id="kpi-storage">-- <span class="kpi-unit">×10³ m³/km²</span></div>
+                            <div id="kpi-storage-500m" class="kpi-sub mono-val">500m radius: -- m³</div>
+                            <div class="kpi-hint">Recoverable specific yield reserve</div>
+                        </article>
+                    </div>
+
+                    <!-- Water-Balance Recharge & Kriging Confidence Strip -->
+                    <div class="tier1-confidence-strip" aria-label="Water-Balance Recharge and Kriging Confidence">
+                        <div class="t1-strip-item">
+                            <span class="t1-strip-label">Net Recharge</span>
+                            <strong id="dossier-recharge" class="t1-strip-val mono-val">-- mm/yr</strong>
+                        </div>
+                        <div class="t1-strip-item">
+                            <span class="t1-strip-label">Sustainability</span>
+                            <span id="dossier-sustainability-badge" class="sustain-badge sustain-good">--</span>
+                        </div>
+                        <div class="t1-strip-item">
+                            <span class="t1-strip-label">Kriging ±<span class="sym-lower">σ</span></span>
+                            <strong id="dossier-kriging-std" class="t1-strip-val mono-val">±-- m</strong>
+                        </div>
+                    </div>
+
+                    <!-- Tier-2 Geophysics Strip -->
+                    <div class="tier2-geophys-strip" aria-label="Tier-2 Crustal Geophysics">
+                        <div class="t2-strip-item">
+                            <span class="t2-strip-label">EMAG2</span>
+                            <strong id="dossier-mag-nt" class="t2-strip-val mono-val">-- nT</strong>
+                        </div>
+                        <div class="t2-strip-item">
+                            <span class="t2-strip-label">Basement</span>
+                            <strong id="dossier-basement" class="t2-strip-val mono-val">-- m</strong>
+                        </div>
+                        <div class="t2-strip-item">
+                            <span class="t2-strip-label">Transmissivity</span>
+                            <strong id="dossier-transmissivity" class="t2-strip-val mono-val">-- m²/d</strong>
+                        </div>
+                    </div>
+
+                    <!-- WHO Water Quality -->
+                    <div class="section-card">
+                        <div class="section-card-head">
+                            <h3><i class="fa-solid fa-flask-vial" aria-hidden="true"></i> WHO Water Quality Estimate</h3>
+                            <span id="dossier-who-badge" class="who-badge who-good">Good</span>
+                        </div>
+                        <div class="wq-metrics">
+                            <div class="wq-metric">
+                                <span class="wq-label">Total Dissolved Solids (TDS)</span>
+                                <span id="dossier-tds" class="wq-val mono-val">-- mg/L</span>
+                            </div>
+                            <div class="wq-metric">
+                                <span class="wq-label">Electrical Conductivity (EC)</span>
+                                <span id="dossier-ec" class="wq-val mono-val">-- µS/cm</span>
+                            </div>
+                        </div>
+                        <div class="salinity-meter" aria-hidden="true">
+                            <div id="salinity-indicator" class="salinity-indicator" style="left: 25%;"></div>
+                        </div>
+                        <div class="salinity-scale">
+                            <span>&lt;600 Excellent</span>
+                            <span>1,000 Good</span>
+                            <span>1,500 Fair</span>
+                            <span>&gt;1,500 Brackish</span>
+                        </div>
+                    </div>
+
+                    <!-- Lithology & Recommended Geophysics -->
+                    <div class="section-card">
+                        <div class="section-card-head">
+                            <h3><i class="fa-solid fa-mountain-sun" aria-hidden="true"></i> Lithology &amp; Geophysics</h3>
+                            <span id="dossier-lith-code" class="lith-code-pill">--</span>
+                        </div>
+                        <div class="lith-identity">
+                            <span id="dossier-lith-swatch" class="lith-swatch"></span>
+                            <div>
+                                <div id="dossier-lith-name" class="lith-name">--</div>
+                                <div id="dossier-lith-meta" class="lith-meta mono-val">Sy: -- · Drill Rate: $--/m</div>
+                            </div>
+                        </div>
+                        <div class="geophys-box">
+                            <div class="geophys-title">Recommended Survey Protocol (VES / TEM)</div>
+                            <p id="dossier-geophys-rec" class="geophys-text">Select a point on the map to generate site-specific geophysical siting guidance.</p>
+                        </div>
+                    </div>
+
+                    <!-- Satellite & Structural Evidence -->
+                    <div class="section-card sat-evidence-card">
+                        <div class="section-card-head">
+                            <h3><i class="fa-solid fa-satellite-dish" aria-hidden="true"></i> Satellite &amp; Structural Evidence</h3>
+                            <div class="sat-badge-pair">
+                                <span id="dossier-watex-score" class="mono-pill sat-score-pill">WATEX: --/100</span>
+                                <span id="dossier-salinity-risk" class="salinity-risk-pill risk-low">Low Risk</span>
+                            </div>
+                        </div>
+                        <div class="sat-evidence-meta">
+                            <span id="dossier-sat-grade" class="sat-grade-label">--</span>
+                            <span id="dossier-sat-metrics" class="mono-val sat-mini-metrics">SAR: -- · ΔT: --°C · Fault: -- km</span>
+                        </div>
+                        <ul id="dossier-sat-bullets" class="sat-evidence-list">
+                            <li>Select a site to inspect Sentinel-1 SAR, Landsat-8 moisture/thermal, and rift fault evidence.</li>
+                        </ul>
+                    </div>
+
+                    <!-- Nearest Reference Borehole -->
+                    <div class="section-card">
+                        <div class="section-card-head">
+                            <h3><i class="fa-solid fa-bullseye" aria-hidden="true"></i> Nearest Calibrated Borehole</h3>
+                            <button type="button" id="btn-fly-nearest-bh" class="mini-action-btn">
+                                <i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i>
+                                <span>Fly &amp; Inspect</span>
+                            </button>
+                        </div>
+                        <div class="nearest-bh-grid">
+                            <div>
+                                <div id="nearest-bh-name" class="nearest-bh-title">--</div>
+                                <div id="nearest-bh-meta" class="nearest-bh-sub">--</div>
+                            </div>
+                            <div id="nearest-bh-dist" class="nearest-bh-dist mono-val">-- km</div>
+                        </div>
+                        <div class="nearest-bh-stats">
+                            <div class="mini-stat"><span>SWL</span><strong id="nearest-bh-swl" class="mono-val">-- m</strong></div>
+                            <div class="mini-stat"><span>Depth</span><strong id="nearest-bh-depth" class="mono-val">-- m</strong></div>
+                            <div class="mini-stat"><span>Yield</span><strong id="nearest-bh-yield" class="mono-val">-- m³/hr</strong></div>
+                            <div class="mini-stat"><span>TDS</span><strong id="nearest-bh-tds" class="mono-val">-- mg/L</strong></div>
+                        </div>
+                    </div>
+
+                    <button type="button" id="btn-generate-pdf" class="primary-cta-btn">
+                        <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
+                        <span>Generate Executive PDF Dossier</span>
+                    </button>
+                </section>
+
+                <!-- TAB 2: CROSS-SECTION -->
+                <section id="panel-transect" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-transect" hidden>
+                    <div class="section-card">
+                        <div class="section-card-head">
+                            <h3><i class="fa-solid fa-route" aria-hidden="true"></i> Hydrogeological Transects</h3>
+                            <button type="button" id="btn-transect-custom" class="mini-action-btn" aria-pressed="false">
+                                <i class="fa-solid fa-pen-ruler" aria-hidden="true"></i>
+                                <span>Draw Custom A → B</span>
+                            </button>
+                        </div>
+                        <div class="preset-btn-stack">
+                            <button type="button" class="preset-btn is-active" data-preset="berbera_hawd">
+                                <span>Berbera → Golis → Hargeisa → Hawd</span>
+                                <span class="preset-tag">Coast to Hawd</span>
+                            </button>
+                            <button type="button" class="preset-btn" data-preset="west_east">
+                                <span>Borama → Hargeisa → Burao → Erigavo</span>
+                                <span class="preset-tag">National W → E</span>
+                            </button>
+                            <button type="button" class="preset-btn" data-preset="geed_hargeisa">
+                                <span>Geed Deeble → Hargeisa</span>
+                                <span class="preset-tag">Basin to Wadi</span>
+                            </button>
+                            <button type="button" class="preset-btn" data-preset="nugaal_sool">
+                                <span>Burao → Las Anod → Taleex</span>
+                                <span class="preset-tag">Nugaal &amp; Sool</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="section-card transect-canvas-card">
+                        <div class="section-card-head">
+                            <h3><i class="fa-solid fa-layer-group" aria-hidden="true"></i> 2D Subsurface Profile</h3>
+                            <span id="transect-dist-badge" class="mono-pill">-- km</span>
+                        </div>
+                        <div class="transect-depth-toggle" role="group" aria-label="Cross-section depth scale">
+                            <button type="button" class="transect-depth-btn is-active" data-transect-depth="shallow" aria-pressed="true">Shallow (0–300 m)</button>
+                            <button type="button" class="transect-depth-btn" data-transect-depth="deep" aria-pressed="false">Deep Seismic (0–3.5 km)</button>
+                        </div>
+                        <div class="transect-kpis">
+                            <div class="mini-stat"><span>Elev Span</span><strong id="transect-elev-span" class="mono-val">-- m</strong></div>
+                            <div class="mini-stat"><span>Mean SWL</span><strong id="transect-mean-swl" class="mono-val">-- m</strong></div>
+                            <div class="mini-stat"><span>Peak Yield</span><strong id="transect-max-yield" class="mono-val">-- m³/day</strong></div>
+                        </div>
+                        <div class="transect-stage">
+                            <canvas id="transect-canvas" aria-label="2D Hydrogeological Cross-Section Canvas"></canvas>
+                            <div id="transect-hover-readout" class="transect-hover-readout" hidden></div>
+                        </div>
+                        <div id="transect-legend" class="transect-legend">
+                            <span><i class="swatch-line swatch-ground"></i> Ground Surface</span>
+                            <span><i class="swatch-line swatch-swl"></i> Water Table (SWL)</span>
+                            <span><i class="swatch-line swatch-drill"></i> Drill Horizon</span>
+                            <span><i class="swatch-box swatch-lith"></i> Lithology Strata</span>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- TAB 3: ECONOMICS -->
+                <section id="panel-economics" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-economics" hidden>
+                    <div class="section-card">
+                        <div class="section-card-head">
+                            <h3><i class="fa-solid fa-sliders" aria-hidden="true"></i> Project Demand &amp; Tariff Inputs</h3>
+                            <span id="econ-viability-badge" class="feasibility-badge badge-high">Bankable</span>
+                        </div>
+                        <div id="econ-site-context" class="econ-context-strip">
+                            Site: <strong>Geed Deeble Wellfield</strong> · Target Depth <span class="mono-val">-- m</span>
+                        </div>
+
+                        <div class="econ-inputs">
+                            <div class="input-group">
+                                <div class="input-label-row">
+                                    <label for="econ-demand">Target Daily Demand</label>
+                                    <span id="econ-demand-readout" class="mono-val">500 m³/day</span>
+                                </div>
+                                <input id="econ-demand" type="range" min="20" max="3000" step="20" value="500" class="econ-range">
+                            </div>
+
+                            <div class="input-group">
+                                <div class="input-label-row">
+                                    <label for="econ-hours">Solar Pumping Window</label>
+                                    <span id="econ-hours-readout" class="mono-val">10 hrs/day</span>
+                                </div>
+                                <input id="econ-hours" type="range" min="4" max="20" step="1" value="10" class="econ-range">
+                            </div>
+
+                            <div class="input-group">
+                                <div class="input-label-row">
+                                    <label for="econ-tanker">Water Tanker Benchmark</label>
+                                    <span id="econ-tanker-readout" class="mono-val">$4.50 / m³</span>
+                                </div>
+                                <input id="econ-tanker" type="number" min="0.5" max="20" step="0.25" value="4.50" class="econ-number-input">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Live ROI Cards -->
+                    <div class="kpi-grid econ-kpi-grid">
+                        <article class="kpi-card">
+                            <div class="kpi-label">Wells Needed</div>
+                            <div class="kpi-value" id="econ-wells">--</div>
+                            <div class="kpi-hint">Production boreholes</div>
+                        </article>
+                        <article class="kpi-card">
+                            <div class="kpi-label">Pump &amp; Solar Array</div>
+                            <div class="kpi-value" id="econ-power">-- <span class="kpi-unit">kWp</span></div>
+                            <div id="econ-pump-kw" class="kpi-sub mono-val">-- kW pump · -- m TDH</div>
+                        </article>
+                        <article class="kpi-card">
+                            <div class="kpi-label">Total CapEx</div>
+                            <div class="kpi-value" id="econ-capex">$--</div>
+                            <div id="econ-om" class="kpi-sub mono-val">O&amp;M: $--/yr</div>
+                        </article>
+                        <article class="kpi-card">
+                            <div class="kpi-label">Levelized Cost (LCOW)</div>
+                            <div class="kpi-value" id="econ-lcow">$-- <span class="kpi-unit">/m³</span></div>
+                            <div class="kpi-hint">20-yr lifecycle cost</div>
+                        </article>
+                        <article class="kpi-card">
+                            <div class="kpi-label">Annual Tanker Savings</div>
+                            <div class="kpi-value text-emerald" id="econ-savings">$--</div>
+                            <div class="kpi-hint">vs. commercial trucking</div>
+                        </article>
+                        <article class="kpi-card">
+                            <div class="kpi-label">Payback Period</div>
+                            <div class="kpi-value" id="econ-payback">-- <span class="kpi-unit">mos</span></div>
+                            <div class="kpi-hint">Simple CapEx recovery</div>
+                        </article>
+                    </div>
+
+                    <!-- Stacked CapEx Breakdown Bar -->
+                    <div class="section-card">
+                        <div class="section-card-head">
+                            <h3><i class="fa-solid fa-coins" aria-hidden="true"></i> CapEx Breakdown</h3>
+                        </div>
+                        <div class="capex-stacked-bar" id="capex-stacked-bar" aria-label="CapEx cost breakdown bar">
+                            <div class="capex-seg seg-drill" id="seg-drill" style="width: 40%;" title="Drilling"></div>
+                            <div class="capex-seg seg-casing" id="seg-casing" style="width: 20%;" title="Casing &amp; Screen"></div>
+                            <div class="capex-seg seg-solar" id="seg-solar" style="width: 30%;" title="Pump &amp; Solar PV"></div>
+                            <div class="capex-seg seg-survey" id="seg-survey" style="width: 10%;" title="Geophysics &amp; Testing"></div>
+                        </div>
+                        <div class="capex-legend-grid">
+                            <div class="capex-legend-item">
+                                <span class="dot-drill"></span>
+                                <span>Drilling</span>
+                                <strong id="cost-drill" class="mono-val">$--</strong>
+                            </div>
+                            <div class="capex-legend-item">
+                                <span class="dot-casing"></span>
+                                <span>Casing &amp; Screen</span>
+                                <strong id="cost-casing" class="mono-val">$--</strong>
+                            </div>
+                            <div class="capex-legend-item">
+                                <span class="dot-solar"></span>
+                                <span>Pump &amp; Solar PV</span>
+                                <strong id="cost-solar" class="mono-val">$--</strong>
+                            </div>
+                            <div class="capex-legend-item">
+                                <span class="dot-survey"></span>
+                                <span>Survey &amp; Test</span>
+                                <strong id="cost-survey" class="mono-val">$--</strong>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- TAB 4: BOREHOLES -->
+                <section id="panel-boreholes" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-boreholes" hidden>
+                    <div class="section-card bh-controls-card">
+                        <div class="bh-filter-row">
+                            <div class="bh-search-wrap">
+                                <i class="fa-solid fa-filter" aria-hidden="true"></i>
+                                <input id="bh-filter-input" type="search" placeholder="Filter by code, wellfield, or aquifer..." aria-label="Filter boreholes">
+                            </div>
+                            <select id="bh-tier-filter" aria-label="Filter by yield tier" class="bh-select">
+                                <option value="all">All Tiers</option>
+                                <option value="high">&gt; 40 m³/hr</option>
+                                <option value="med">15 – 40 m³/hr</option>
+                                <option value="low">5 – 15 m³/hr</option>
+                                <option value="poor">&lt; 5 m³/hr</option>
+                            </select>
+                        </div>
+
+                        <div class="bh-sort-bar">
+                            <span class="bh-sort-label">Sort:</span>
+                            <select id="bh-sort-select" aria-label="Sort boreholes" class="bh-select bh-select-sm">
+                                <option value="yield_m3_hr:desc">Yield (High → Low)</option>
+                                <option value="yield_m3_hr:asc">Yield (Low → High)</option>
+                                <option value="swl_m:asc">SWL (Shallow → Deep)</option>
+                                <option value="depth_m:asc">Depth (Shallow → Deep)</option>
+                                <option value="tds_mg_l:asc">TDS (Fresh → Brackish)</option>
+                                <option value="code:asc">Code (A → Z)</option>
+                            </select>
+                            <span id="bh-count-pill" class="mono-pill">-- / --</span>
+                        </div>
+                    </div>
+
+                    <!-- Chart.js Depth vs Yield -->
+                    <div class="section-card bh-chart-card">
+                        <div class="section-card-head">
+                            <h3><i class="fa-solid fa-chart-scatter" aria-hidden="true"></i> Depth vs. Yield Calibration</h3>
+                            <span class="kpi-hint">Click row to fly</span>
+                        </div>
+                        <div class="bh-chart-wrap">
+                            <canvas id="bh-chart" aria-label="Borehole depth versus yield comparison chart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Accessible Scrollable & Container-Responsive Table -->
+                    <div tabindex="0" role="region" aria-labelledby="bh-table-caption" class="table-wrapper">
+                        <table class="bh-table" id="bh-table">
+                            <caption id="bh-table-caption" class="bh-table-caption">SWALIM / MoWRD Calibrated Reference Boreholes (Somaliland)</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col"><button type="button" class="th-sort-btn" data-sort="code">Code</button></th>
+                                    <th scope="col"><button type="button" class="th-sort-btn" data-sort="wellfield">Wellfield</button></th>
+                                    <th scope="col"><button type="button" class="th-sort-btn" data-sort="swl_m">SWL (m)</button></th>
+                                    <th scope="col"><button type="button" class="th-sort-btn" data-sort="depth_m">Depth (m)</button></th>
+                                    <th scope="col"><button type="button" class="th-sort-btn is-active-sort" data-sort="yield_m3_hr" aria-sort="descending">Yield (m³/hr)</button></th>
+                                    <th scope="col"><button type="button" class="th-sort-btn" data-sort="tds_mg_l">TDS (mg/L)</button></th>
+                                </tr>
+                            </thead>
+                            <tbody id="bh-table-body">
+                                <!-- Populated by ui-controller.js -->
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- TAB 5: WATEX SATELLITE & SEISMIC SCAN -->
+                <section id="panel-satellite" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-satellite" hidden>
+                    <div class="section-card sat-provenance-card">
+                        <div class="section-card-head">
+                            <h3><i class="fa-solid fa-satellite" aria-hidden="true"></i> Multi-Sensor Provenance</h3>
+                            <span class="lith-code-pill">TIER-1 WATEX™</span>
+                        </div>
+                        <div id="sat-provenance-pills" class="sat-provenance-pills">
+                            <span class="prov-pill"><i class="fa-solid fa-mountain" aria-hidden="true"></i> COP-30 30m DEM</span>
+                            <span class="prov-pill"><i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i> ALOS-2 L-Band</span>
+                            <span class="prov-pill"><i class="fa-solid fa-earth-africa" aria-hidden="true"></i> MODIS 5-Yr (2021–25)</span>
+                            <span class="prov-pill"><i class="fa-solid fa-wave-square" aria-hidden="true"></i> Sentinel-1A SAR</span>
+                            <span class="prov-pill"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> ESA WorldCover 10m</span>
+                            <span class="prov-pill"><i class="fa-solid fa-seedling" aria-hidden="true"></i> ISRIC SoilGrids</span>
+                            <span class="prov-pill"><i class="fa-solid fa-database" aria-hidden="true"></i> 1,000+ SWIMS Wells</span>
+                        </div>
+                    </div>
+
+                    <div class="section-card loocv-card">
+                        <div class="section-card-head">
+                            <h3><i class="fa-solid fa-bullseye" aria-hidden="true"></i> Model Accuracy (LOOCV Kriging)</h3>
+                            <span id="loocv-method-badge" class="lith-code-pill">LOOCV n=54</span>
+                        </div>
+                        <div class="loocv-grid">
+                            <div class="mini-stat"><span>SWL RMSE &amp; R²</span><strong id="loocv-swl" class="mono-val">--</strong></div>
+                            <div class="mini-stat"><span>Drill Depth RMSE</span><strong id="loocv-drill" class="mono-val">--</strong></div>
+                            <div class="mini-stat"><span>Yield RMSE</span><strong id="loocv-yield" class="mono-val">--</strong></div>
+                            <div class="mini-stat"><span>TDS RMSE</span><strong id="loocv-tds" class="mono-val">--</strong></div>
+                        </div>
+                        <div id="loocv-footer" class="loocv-footer mono-val">
+                            36,864 cells · 54 calibrated + 1,000+ SWIMS wells
+                        </div>
+                    </div>
+
+                    <div class="section-card">
+                        <div class="section-card-head">
+                            <div>
+                                <h3><i class="fa-solid fa-crosshairs" aria-hidden="true"></i> Active Site Telemetry</h3>
+                                <div id="sat-active-site-name" class="sat-active-sub">Geed Deeble Wellfield</div>
+                            </div>
+                            <span id="sat-target-grade-badge" class="feasibility-badge badge-high">--</span>
+                        </div>
+                        <div class="sat-telemetry-grid">
+                            <div class="mini-stat"><span>NDVI (Dry)</span><strong id="sat-ndvi" class="mono-val">--</strong></div>
+                            <div class="mini-stat"><span>NDMI Moisture</span><strong id="sat-ndmi" class="mono-val">--</strong></div>
+                            <div class="mini-stat"><span>LST Cooling</span><strong id="sat-lst-anom" class="mono-val">-- °C</strong></div>
+                            <div class="mini-stat"><span>ALOS L-Band / SAR</span><strong id="sat-lineament" class="mono-val">-- / --</strong></div>
+                            <div class="mini-stat"><span>Fault Dist</span><strong id="sat-fault-dist" class="mono-val">-- km</strong></div>
+                            <div class="mini-stat"><span>WATEX Score</span><strong id="sat-score" class="mono-val">-- /100</strong></div>
+                        </div>
+                    </div>
+
+                    <div class="section-card water-balance-card">
+                        <div class="section-card-head">
+                            <h3><i class="fa-solid fa-cloud-rain" aria-hidden="true"></i> Physical Water-Balance &amp; Recharge</h3>
+                            <span id="wb-sustain-badge" class="sustain-badge sustain-good">--</span>
+                        </div>
+                        <div class="wb-grid">
+                            <div class="mini-stat"><span>10-Yr Mean Rain</span><strong id="wb-rain" class="mono-val">-- mm/yr</strong></div>
+                            <div class="mini-stat"><span>MODIS Actual ET</span><strong id="wb-et" class="mono-val">-- mm/yr</strong></div>
+                            <div class="mini-stat"><span>Soil Sand / Clay</span><strong id="wb-soil" class="mono-val">--% / --%</strong></div>
+                            <div class="mini-stat"><span>ESA Land Cover</span><strong id="wb-lulc">--</strong></div>
+                            <div class="mini-stat wb-span-2"><span>Net Aquifer Recharge</span><strong id="wb-recharge" class="mono-val">-- mm/yr · -- m³/yr·km²</strong></div>
+                            <div class="mini-stat wb-span-2"><span>500m Capture Sustainability</span><strong id="wb-sustain-ratio" class="mono-val">--× recharge vs. extraction</strong></div>
+                        </div>
+                    </div>
+
+                    <div class="section-card">
+                        <div class="section-card-head">
+                            <h3><i class="fa-solid fa-bullseye" aria-hidden="true"></i> Top Undrilled Targets</h3>
+                            <span id="sat-targets-count" class="mono-pill">12 Ranked</span>
+                        </div>
+                        <div id="sat-targets-list" class="sat-targets-list">
+                            <!-- Populated by ui-controller.js -->
+                        </div>
+                    </div>
+
+                    <div class="section-card">
+                        <div class="section-card-head">
+                            <h3><i class="fa-solid fa-mountain" aria-hidden="true"></i> Seismic &amp; Rift Basin Context</h3>
+                            <span class="lith-code-pill">Rift Tectonics</span>
+                        </div>
+                        <div class="sat-seismic-kpis">
+                            <div class="mini-stat">
+                                <span>USGS Regional Events</span>
+                                <strong id="sat-usgs-summary" class="mono-val">--</strong>
+                            </div>
+                            <div class="mini-stat">
+                                <span>WB GoSL Boreholes</span>
+                                <strong id="sat-gosl-summary" class="mono-val">--</strong>
+                            </div>
+                        </div>
+                        <div class="sat-faults-title">Somaliland Rift Fault Systems (Click to inspect)</div>
+                        <div id="sat-faults-list" class="sat-faults-list">
+                            <!-- Populated by ui-controller.js -->
+                        </div>
+                    </div>
+                </section>
+
+                <!-- TAB 6: TIER-2 FIELD LAB -->
+                <section id="panel-tier2" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-tier2" hidden>
+                    <!-- 6a. VES / TEM 1D Resistivity Sounding Analyzer -->
+                    <div class="section-card t2-ves-card">
+                        <div class="section-card-head">
+                            <h3><i class="fa-solid fa-wave-square" aria-hidden="true"></i> VES / TEM 1D Resistivity Sounding</h3>
+                            <span id="ves-salinity-badge" class="sustain-badge sustain-good">Fresh</span>
+                        </div>
+                        <div class="t2-ves-controls">
+                            <select id="ves-select" aria-label="Select calibrated VES station" class="bh-select t2-ves-select">
+                                <option value="">Loading VES stations...</option>
+                            </select>
+                            <input id="ves-csv-input" type="file" accept=".csv,text/csv" hidden aria-label="Upload custom VES CSV">
+                            <button type="button" id="btn-ves-upload" class="mini-action-btn" title="Upload AB/2, Rho_a CSV">
+                                <i class="fa-solid fa-upload" aria-hidden="true"></i>
+                                <span>CSV</span>
+                            </button>
+                            <button type="button" id="btn-ves-sample" class="mini-action-btn" title="Load sample Schlumberger VES curve">
+                                <span>Sample VES</span>
+                            </button>
+                            <button type="button" id="btn-ves-download" class="mini-action-btn" title="Download active VES CSV">
+                                <i class="fa-solid fa-download" aria-hidden="true"></i>
+                                <span>Download CSV</span>
+                            </button>
+                        </div>
+                        <div class="t2-canvas-wrap">
+                            <canvas id="ves-canvas" aria-label="Log-log VES apparent resistivity sounding curve"></canvas>
+                        </div>
+                        <div id="ves-window-summary" class="t2-summary-strip mono-val">
+                            Target Aquifer: -- · AB/2 max 400 m
+                        </div>
+                        <div class="t2-layers-header">Geoelectric Layer Column</div>
+                        <div id="ves-layers-list" class="t2-layers-list">
+                            <!-- Populated by ui-controller.js -->
+                        </div>
+                    </div>
+
+                    <!-- 6b. Proprietary Borehole Upload & Live Kriging Calibration -->
+                    <div class="section-card t2-kriging-card">
+                        <div class="section-card-head">
+                            <h3><i class="fa-solid fa-sliders" aria-hidden="true"></i> Field Borehole Upload &amp; Live Kriging</h3>
+                            <span id="kriging-wells-active" class="lith-code-pill">54 base</span>
+                        </div>
+                        <div class="t2-upload-actions">
+                            <input id="bh-csv-input" type="file" accept=".csv,text/csv" class="t2-file-input" aria-label="Upload proprietary borehole CSV">
+                            <button type="button" id="btn-load-mowrd" class="mini-action-btn t2-btn-primary">
+                                <i class="fa-solid fa-flask" aria-hidden="true"></i>
+                                <span>Load 6 MoWRD Field Wells</span>
+                            </button>
+                            <button type="button" id="btn-reset-mowrd" class="mini-action-btn t2-btn-muted">
+                                <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+                                <span>Reset</span>
+                            </button>
+                        </div>
+                        <div id="live-kriging-status" class="t2-summary-strip mono-val">
+                            Baseline Ordinary Kriging active · Upload CSV or load 6 MoWRD field wells to recalibrate.
+                        </div>
+                        <div class="t2-loocv-compare" id="live-kriging-card">
+                            <div class="t2-loocv-row t2-loocv-head">
+                                <span>Metric</span>
+                                <span>Before</span>
+                                <span>After Live Fit</span>
+                            </div>
+                            <div class="t2-loocv-row">
+                                <span>SWL RMSE</span>
+                                <strong id="kriging-before-swl" class="mono-val">--</strong>
+                                <strong id="kriging-after-swl" class="mono-val text-emerald">--</strong>
+                            </div>
+                            <div class="t2-loocv-row">
+                                <span>Yield RMSE</span>
+                                <strong id="kriging-before-yield" class="mono-val">--</strong>
+                                <strong id="kriging-after-yield" class="mono-val text-emerald">--</strong>
+                            </div>
+                            <div class="t2-loocv-row">
+                                <span>TDS RMSE</span>
+                                <strong id="kriging-before-tds" class="mono-val">--</strong>
+                                <strong id="kriging-after-tds" class="mono-val text-emerald">--</strong>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 6c. Cooper-Jacob 72-Hr Pumping-Test Drawdown Simulator -->
+                    <div class="section-card t2-pump-card">
+                        <div class="section-card-head">
+                            <h3><i class="fa-solid fa-gauge-high" aria-hidden="true"></i> Cooper-Jacob 72-Hr Pumping Test</h3>
+                            <select id="pump-storativity" aria-label="Select aquifer storativity regime" class="bh-select t2-storativity-select">
+                                <option value="0.00015">Confined S=1.5e-4</option>
+                                <option value="0.0015" selected>Semi-Confined S=1.5e-3</option>
+                                <option value="0.05">Unconfined S=5.0e-2</option>
+                            </select>
+                        </div>
+                        <div id="pump-site-meta" class="t2-summary-strip mono-val">
+                            Site: -- · T = -- m²/day · Q = -- m³/hr
+                        </div>
+                        <div class="t2-canvas-wrap">
+                            <canvas id="pump-canvas" aria-label="Cooper-Jacob 72-hour transient drawdown simulation curve"></canvas>
+                        </div>
+                        <div class="t2-pump-kpis">
+                            <div class="mini-stat"><span>24h Drawdown</span><strong id="pump-dd-24h" class="mono-val">-- m</strong></div>
+                            <div class="mini-stat"><span>72h Drawdown</span><strong id="pump-dd-72h" class="mono-val">-- m</strong></div>
+                            <div class="mini-stat"><span>Spec. Capacity</span><strong id="pump-spec-cap" class="mono-val">-- m³/hr/m</strong></div>
+                            <div class="mini-stat"><span>72h Cone Radius</span><strong id="pump-cone-radius" class="mono-val">-- m</strong></div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </aside>
+
+        <!-- Native Methodology Dialog (NO role="dialog", NO aria-modal, Safari closedby fallback in JS) -->
+        <dialog id="methodology-dialog" closedby="any" aria-labelledby="methodology-title">
+            <div class="dialog-shell">
+                <header class="dialog-header">
+                    <div>
+                        <div class="eyebrow">NATIONAL HYDROGEOLOGICAL MODEL DOCUMENTATION</div>
+                        <h2 id="methodology-title">Somaliland National Aquifer Calibration &amp; Methodology</h2>
+                    </div>
+                    <button type="button" id="btn-close-methodology" class="dialog-close-btn" aria-label="Close methodology dialog">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </header>
+
+                <div class="dialog-content">
+                    <section class="method-section">
+                        <h3>1. National 30m Copernicus GLO-30 DEM &amp; Official Border Mask</h3>
+                        <p>Ground elevations across All of Somaliland (6 regions: Awdal, Maroodi Jeex, Sahil, Togdheer, Sanaag, and Sool; 176,000 km²; 8.00°N–11.55°N, 42.65°E–49.00°E; 144×256 national grid at ~2.7 km spacing) are mosaicked from Copernicus GLO-30 (30 m) Digital Elevation Model tiles from sea level along the Gulf of Aden coast to 2,460 m across the Golis Escarpment and Shimbiris peaks. Cells are masked to geoBoundaries ADM1 national borders and land elevation (&gt;0.5 m) to exclude coastal waters, with Horn 3×3 slope, Priority-Flood pit-filled D8 flow accumulation, national wadi networks, and Topographic Wetness Index (TWI).</p>
+                    </section>
+
+                    <section class="method-section">
+                        <h3>2. 54-Well Calibration, 1,000+ SWIMS &amp; Residual Ordinary Kriging (LOOCV)</h3>
+                        <p>Subsurface static water level (SWL), recommended drilling depth, sustainable yield, and salinity (TDS/EC) combine a hydrogeological physical trend with Residual Ordinary Kriging calibrated against 54 national reference boreholes across all 6 regions (FAO SWALIM, BGS, MoWRD, Hargeisa Water Agency, SDF, UNICEF, and World Bank GoSL SESRP logs, spanning Erigavo karst springs/boreholes, Hawd/Nugaal deep wells, and Taleex gypsum wells), cross-referenced with 1,000+ live FAO SWALIM SWIMS GPS water points across 8 national lithologies:</p>
+                        <ul class="method-list">
+                            <li><strong>ALLUV</strong> — Quaternary Wadi Alluvium (Sy 0.18 · Shallow SWL 8–30 m along Tog Hargeysa, Togdheer, Durdur &amp; Nugaal wadis)</li>
+                            <li><strong>GD_BASIN</strong> — Geed Deeble / Laasdhure Alluvial-Sandstone Basin (Sy 0.14 · High-yield 45–75 m³/hr)</li>
+                            <li><strong>AURADU</strong> — Karstified Auradu Limestone &amp; Erigavo Karst (Sy 0.08 · Erigavo, Dara Salam &amp; Sheikh 25–110 m³/hr)</li>
+                            <li><strong>TALEEX</strong> — Taleex Evaporite &amp; Anhydrite-Gypsum Sequence (Sy 0.045 · Sool &amp; Nugaal plateau · High TDS 2,200–3,800 mg/L)</li>
+                            <li><strong>KARKAR</strong> — Karkar / Hawd Deep Limestone-Sandstone Plateau (Sy 0.055 · Deep SWL 160–320 m across southern Hawd &amp; Nugaal basins)</li>
+                            <li><strong>GUBAN</strong> — Guban Coastal Plain &amp; Raised Marine Sands (Sy 0.07 · Zeila–Berbera–Las Qoray littoral · Coastal salinity interface)</li>
+                            <li><strong>VOLC_ART</strong> — Confined Volcanic-Capped Aquifer (Sy 0.11 · Xumbo Weyne &amp; Trap basalt margins 35–55 m³/hr)</li>
+                            <li><strong>BASEMENT</strong> — Precambrian Crystalline Basement Complex (Sy 0.012 · Golis Escarpment &amp; crystalline horsts &lt;4 m³/hr)</li>
+                        </ul>
+                        <p class="method-subnote">Model accuracy is evaluated via true Leave-One-Out Cross-Validation (LOOCV, n=54), with Kriging standard error (±σ) driving calibrated ±1.28σ P10–P90 depth confidence bands.</p>
+                    </section>
+
+                    <section class="method-section">
+                        <h3>3. Physical Water-Balance Recharge, SoilGrids &amp; Solar Pumping Economics</h3>
+                        <p>Physical net groundwater recharge (mm/yr and m³/yr per km²) is computed across Somaliland's climate zones (Guban coast ~50–110 mm/yr, Golis highlands ~400–550 mm/yr, Hargeisa/Borama ~240–360 mm/yr, Hawd/Nugaal ~130–210 mm/yr) from 10-year Open-Meteo daily rainfall (2015–2024), NASA MODIS MOD16A3GF 500 m Actual Evapotranspiration, ISRIC SoilGrids 250 m sand/clay permeability, and ESA WorldCover 10 m imperviousness masking plus D8 wadi transmission losses. Each site's 500 m capture-zone recharge is benchmarked against annual pumping demand alongside solar PV + submersible pump LCOW economics.</p>
+                    </section>
+
+                    <section class="method-section method-disclaimer">
+                        <h3>4. Engineering Siting Disclaimer</h3>
+                        <p>National grid interpolations support pre-feasibility screening and portfolio prioritization across all 6 regions. Site-specific borehole siting must be verified in the field using Vertical Electrical Sounding (VES) or Transient Electromagnetic (TEM) geophysical surveys prior to mobilization, particularly for Taleex evaporite gypsum and Guban coastal salinity zoning.</p>
+                    </section>
+
+                    <section class="method-section method-watex">
+                        <h3>5. Tier-1 Multi-Sensor Satellite &amp; Seismic Fusion (WATEX™ + ALOS-2 L-Band)</h3>
+                        <p>Undrilled national exploration prospects across all 6 regions fuse ALOS-2 PALSAR L-band (23.6 cm) sand-penetrating radar for sub-sand paleochannels and structural fractures, 5-year dry-season MODIS NDVI/NDMI/LST composites (2021–2025), Sentinel-1A C-band SAR directional lineament density, ESA WorldCover 10 m urban heat-island and cropland masking, Copernicus GLO-30 D8/TWI drainage, and USGS seismicity + 14 Somaliland rift fault systems.</p>
+                        <p class="method-note"><strong>Turkana / Lotikipi Ground-Truthing Mandate:</strong> As demonstrated by the 2013 Lotikipi Basin discovery in Turkana, Kenya—where satellite radar and thermal mapping successfully located deep aquifer structure, yet confirmatory drilling revealed brackish salinity (~2,500–3,500 mg/L TDS) requiring desalination—remote sensing identifies <em>structural porosity and moisture</em>, not dissolved-solid chemistry. Mandatory site-level VES/TEM soundings and borehole EC/TDS hydrochemical testing are required before production well completion, especially across Taleex evaporites and Guban coastal plains.</p>
+                    </section>
+
+                    <section class="method-section">
+                        <h3>6. Cooper-Jacob Pumping Hydraulics &amp; Schlumberger VES Inversion</h3>
+                        <p>Site-level transient drawdown over a 72-hour constant-rate pumping test is simulated via the Cooper-Jacob radial flow approximation using calibrated aquifer transmissivity and selectable confined/semi-confined/unconfined storativity regimes. Sixteen calibrated national Schlumberger VES stations (AB/2 up to 400 m) and custom user CSV soundings resolve 4-layer geoelectric columns (topsoil, vadose, target aquifer, basement) with resistivity-based salinity screening.</p>
+                    </section>
+
+                    <section class="method-section method-watex">
+                        <h3>7. Tier-2 Crustal Aeromagnetics, Seismic Stratigraphy &amp; Live Field Ingestion</h3>
+                        <p>Deep basin architecture fuses real NOAA NCEI EMAG2v3 2-arc-minute crustal magnetic anomalies (nT) and horizontal magnetic gradient (nT/km) with Somaliland rift Bouguer/seismic literature to model depth to Precambrian Crystalline Basement down to 3,500 m beneath Eocene Auradu/Karkar/Taleex formations and Mesozoic Yesomma/Adigrat Sandstone in Berbera, Odewayne, and Nugaal grabens (Deep Seismic 0–3.5 km cross-sections). Field teams can upload proprietary borehole CSV logs or load 6 regional MoWRD field wells spanning all 6 regions to execute client-side spherical-variogram Ordinary Kriging re-calibration and view live Before vs. After LOOCV accuracy improvements.</p>
+                    </section>
+                </div>
+
+                <footer class="dialog-footer">
+                    <span class="dialog-meta mono-val">Sources: COP-30 DEM · EMAG2v3 · ALOS-2 · MODIS · S1-A SAR · SoilGrids · 1,000+ SWIMS · 54 Boreholes · 16 VES</span>
+                    <button type="button" id="btn-methodology-done" class="cmd-btn cmd-btn-accent">Close</button>
+                </footer>
+            </div>
+        </dialog>
+
+        <!-- Toast Notifications -->
+        <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+        <!-- Data Load Error Banner (hidden unless bootstrap fails) -->
+        <div id="app-error-banner" class="app-error-banner" role="alert" hidden></div>
+    </div>
+
+    <!-- Dedicated Print-Only Executive PDF Dossier -->
+    <section id="print-dossier" class="print-dossier" aria-label="Printable Executive Hydrogeological Dossier">
+        <header class="print-header">
+            <div>
+                <div class="print-brand">SOMALILAND HYDROINTEL PRO · NATIONAL EXECUTIVE SITE DOSSIER</div>
+                <h1 id="print-location">Geed Deeble Wellfield</h1>
+                <div id="print-coords" class="print-meta">Coordinates: -- | Elevation: -- m asl | Generated: --</div>
+            </div>
+            <div class="print-badge-box">
+                <div class="print-badge-label">FEASIBILITY</div>
+                <div id="print-feasibility" class="print-badge-val">High Viability</div>
+            </div>
+        </header>
+
+        <div class="print-section">
+            <h2>1. Hydrogeological &amp; Aquifer Performance Summary</h2>
+            <table class="print-table">
+                <tbody>
+                    <tr>
+                        <th>Static Water Level (SWL)</th>
+                        <td id="print-swl">--</td>
+                        <th>Recommended Drill Depth</th>
+                        <td id="print-drill">--</td>
+                    </tr>
+                    <tr>
+                        <th>Sustainable Yield (hr / day)</th>
+                        <td id="print-yield">--</td>
+                        <th>GWPZ Potential Index</th>
+                        <td id="print-gwpz">--</td>
+                    </tr>
+                    <tr>
+                        <th>Aquifer Storage (per km²)</th>
+                        <td id="print-storage">--</td>
+                        <th>500 m Capture Reserve</th>
+                        <td id="print-storage-500">--</td>
+                    </tr>
+                    <tr>
+                        <th>WHO Water Quality (TDS / EC)</th>
+                        <td id="print-wq">--</td>
+                        <th>Geological Formation</th>
+                        <td id="print-lith">--</td>
+                    </tr>
+                    <tr>
+                        <th>Water-Balance Recharge</th>
+                        <td id="print-recharge">--</td>
+                        <th>Sustainability &amp; Kriging ±σ</th>
+                        <td id="print-kriging-sustain">--</td>
+                    </tr>
+                    <tr>
+                        <th>Tier-2 Geophysics (EMAG2 / Basement)</th>
+                        <td id="print-tier2-mag-base">--</td>
+                        <th>Transmissivity &amp; Hydraulic K</th>
+                        <td id="print-tier2-trans">--</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="print-section">
+            <h2>2. Geophysical Siting &amp; Nearest Reference Borehole</h2>
+            <p id="print-geophys" class="print-paragraph">--</p>
+            <table class="print-table">
+                <tbody>
+                    <tr>
+                        <th>Nearest Reference Borehole</th>
+                        <td id="print-bh-name">--</td>
+                        <th>Distance from Target</th>
+                        <td id="print-bh-dist">--</td>
+                    </tr>
+                    <tr>
+                        <th>Observed SWL / Total Depth</th>
+                        <td id="print-bh-depth">--</td>
+                        <th>Tested Yield / Salinity</th>
+                        <td id="print-bh-yield">--</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="print-section">
+            <h2>3. Solar-Borehole Techno-Economic Feasibility</h2>
+            <table class="print-table">
+                <tbody>
+                    <tr>
+                        <th>Design Daily Demand</th>
+                        <td id="print-econ-demand">--</td>
+                        <th>Production Wells Required</th>
+                        <td id="print-econ-wells">--</td>
+                    </tr>
+                    <tr>
+                        <th>Pump &amp; Solar PV Sizing</th>
+                        <td id="print-econ-power">--</td>
+                        <th>Total Capital Expenditure (CapEx)</th>
+                        <td id="print-econ-capex">--</td>
+                    </tr>
+                    <tr>
+                        <th>Levelized Cost of Water (LCOW)</th>
+                        <td id="print-econ-lcow">--</td>
+                        <th>Annual Tanker Savings &amp; Payback</th>
+                        <td id="print-econ-savings">--</td>
+                    </tr>
+                    <tr>
+                        <th>CapEx Breakdown</th>
+                        <td colspan="3" id="print-econ-breakdown">--</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="print-section">
+            <h2>4. Multi-Sensor Satellite &amp; Seismic Exploration Evidence (WATEX™)</h2>
+            <table class="print-table">
+                <tbody>
+                    <tr>
+                        <th>WATEX™ Target Score</th>
+                        <td id="print-sat-score">--</td>
+                        <th>Salinity Risk (Lotikipi Check)</th>
+                        <td id="print-sat-salinity">--</td>
+                    </tr>
+                    <tr>
+                        <th>Satellite &amp; Fault Telemetry</th>
+                        <td colspan="3" id="print-sat-telemetry">--</td>
+                    </tr>
+                    <tr>
+                        <th>Structural &amp; Spectral Findings</th>
+                        <td colspan="3" id="print-sat-bullets">--</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <footer class="print-footer">
+            <p><strong>Methodology &amp; Attribution:</strong> All of Somaliland (6 regions, 176,000 km², 8 national lithologies including Taleex evaporites, Erigavo karst, Hawd/Nugaal deep basins &amp; Guban coast) · Copernicus GLO-30 (30 m) DEM · ALOS-2 PALSAR L-Band · MODIS NDVI/NDMI/LST/ET · Sentinel-1A SAR · ESA WorldCover 10 m · ISRIC SoilGrids 250 m · NOAA EMAG2v3 · USGS Seismicity · Residual Ordinary Kriging LOOCV (54 calibrated + 1,000+ live FAO SWALIM SWIMS wells). Pre-feasibility screening requires confirmatory VES/TEM geophysics and salinity testing prior to production drilling.</p>
+        </footer>
+    </section>
+
+    <script type="module" src="./js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,246 @@
+/**
+ * Somaliland HydroIntel Pro — Application Bootstrapper
+ * Loads national grid & vector datasets in parallel, initializes spatial math,
+ * Leaflet map engine, and UI controller, and wires URL permalink state.
+ */
+
+import { createHydroMath } from './hydro-math.js';
+import { createMapEngine } from './map-engine.js';
+import { createUIController } from './ui-controller.js';
+
+const DEFAULT_SITE = { lat: 9.71, lng: 44.08 }; // Geed Deeble Wellfield (Hargeisa)
+const DEFAULT_MODE = 'depth';
+const VALID_MODES = new Set([
+  'depth',
+  'yield',
+  'compare',
+  'gwpz',
+  'sat_targets',
+  'sat_lband',
+  'sat_sar',
+  'sat_moisture',
+  'sat_thermal',
+  'recharge',
+  'mag_anomaly',
+  'basement_depth',
+]);
+const DEFAULT_TRANSECT = { latA: 10.4396, lngA: 45.0143, latB: 8.85, lngB: 44.20 }; // Berbera -> Golis -> Hargeisa -> Hawd
+
+function parseUrlState() {
+  const searchParams = new URLSearchParams(window.location.search);
+  const rawHash = window.location.hash.startsWith('#')
+    ? window.location.hash.slice(1)
+    : window.location.hash;
+  const hashParams = new URLSearchParams(rawHash.includes('=') ? rawHash : '');
+
+  const getParam = (key) => searchParams.get(key) ?? hashParams.get(key);
+
+  const rawLat = parseFloat(getParam('lat'));
+  const rawLng = parseFloat(getParam('lng'));
+  const rawMode = getParam('mode');
+
+  return {
+    lat: Number.isFinite(rawLat) ? rawLat : null,
+    lng: Number.isFinite(rawLng) ? rawLng : null,
+    mode: VALID_MODES.has(rawMode) ? rawMode : DEFAULT_MODE,
+  };
+}
+
+function syncUrlState({ lat, lng, mode }) {
+  try {
+    const url = new URL(window.location.href);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      url.searchParams.set('lat', lat.toFixed(5));
+      url.searchParams.set('lng', lng.toFixed(5));
+    }
+    if (mode && VALID_MODES.has(mode)) {
+      url.searchParams.set('mode', mode);
+    }
+    window.history.replaceState(null, '', url.toString());
+  } catch {
+    // Ignore history errors in sandboxed/file:// contexts
+  }
+}
+
+function hideLoadingOverlay() {
+  const loader =
+    document.getElementById('loading-overlay') ||
+    document.getElementById('app-loading');
+  if (loader) {
+    loader.classList.add('is-hidden');
+    loader.setAttribute('aria-hidden', 'true');
+  }
+}
+
+function showFatalError(err) {
+  console.error('[HydroIntel] Initialization failed:', err);
+  hideLoadingOverlay();
+
+  const existing = document.getElementById('hydro-boot-error');
+  if (existing) existing.remove();
+
+  const banner = document.createElement('div');
+  banner.id = 'hydro-boot-error';
+  banner.setAttribute('role', 'alert');
+  banner.style.cssText = [
+    'position:fixed',
+    'inset:0',
+    'z-index:9999',
+    'display:flex',
+    'align-items:center',
+    'justify-content:center',
+    'padding:24px',
+    'background:rgba(15,23,42,0.92)',
+    'color:#f8fafc',
+    'font-family:Inter,system-ui,sans-serif',
+  ].join(';');
+
+  const card = document.createElement('div');
+  card.style.cssText = [
+    'max-width:480px',
+    'width:100%',
+    'padding:24px',
+    'border-radius:14px',
+    'background:#1e293b',
+    'border:1px solid rgba(244,63,94,0.45)',
+    'box-shadow:0 20px 50px rgba(0,0,0,0.45)',
+  ].join(';');
+
+  const title = document.createElement('h2');
+  title.textContent = 'Unable to Load Hydrogeological Datasets';
+  title.style.cssText = 'margin:0 0 8px;font-size:18px;color:#fda4af;';
+
+  const msg = document.createElement('p');
+  msg.textContent = err?.message || 'Failed to fetch grid or vector data files.';
+  msg.style.cssText = 'margin:0 0 16px;font-size:14px;line-height:1.5;color:#cbd5e1;';
+
+  const retryBtn = document.createElement('button');
+  retryBtn.type = 'button';
+  retryBtn.textContent = 'Retry';
+  retryBtn.style.cssText = [
+    'padding:8px 16px',
+    'border:none',
+    'border-radius:8px',
+    'background:#06b6d4',
+    'color:#0f172a',
+    'font-weight:600',
+    'cursor:pointer',
+  ].join(';');
+  retryBtn.addEventListener('click', () => window.location.reload());
+
+  card.append(title, msg, retryBtn);
+  banner.appendChild(card);
+  document.body.appendChild(banner);
+}
+
+async function fetchJson(url, label) {
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`${label} request failed (${res.status} ${res.statusText})`);
+  }
+  return res.json();
+}
+
+async function bootstrap() {
+  const urlState = parseUrlState();
+
+  const [gridData, vectorsData] = await Promise.all([
+    fetchJson('./data/hydro_grid.json', 'Hydrogeological grid'),
+    fetchJson('./data/hydro_vectors.geojson', 'Hydrogeological vectors'),
+  ]);
+
+  const hydroMath = createHydroMath(gridData, vectorsData);
+
+  let activeMode = urlState.mode;
+  let activeCoords =
+    urlState.lat !== null &&
+    urlState.lng !== null &&
+    hydroMath.inBounds(urlState.lat, urlState.lng)
+      ? { lat: urlState.lat, lng: urlState.lng }
+      : { ...DEFAULT_SITE };
+
+  let uiController = null;
+
+  const mapEngine = createMapEngine('map', gridData, vectorsData, hydroMath, {
+    onPointSelect(site) {
+      if (site?.inBounds) {
+        activeCoords = { lat: site.lat, lng: site.lng };
+        syncUrlState({ ...activeCoords, mode: activeMode });
+      }
+      uiController?.updateSiteDossier(site);
+    },
+    onHover(telemetry) {
+      uiController?.updateHoverTelemetry(telemetry);
+    },
+    onTransectComplete(transectData) {
+      uiController?.renderTransect(transectData);
+    },
+    onBoreholeSelect(bh) {
+      uiController?.selectBorehole(bh);
+      const lat = Number(bh?.lat);
+      const lng = Number(bh?.lng);
+      if (Number.isFinite(lat) && Number.isFinite(lng) && hydroMath.inBounds(lat, lng)) {
+        mapEngine.selectPoint(lat, lng);
+      }
+    },
+    onTargetSelect(target) {
+      uiController?.selectTarget?.(target);
+      const lat = Number(target?.lat);
+      const lng = Number(target?.lng);
+      if (Number.isFinite(lat) && Number.isFinite(lng) && hydroMath.inBounds(lat, lng)) {
+        mapEngine.selectPoint(lat, lng);
+      }
+    },
+    onVesSelect(ves) {
+      uiController?.selectVes?.(ves);
+      const lat = Number(ves?.lat);
+      const lng = Number(ves?.lng);
+      if (Number.isFinite(lat) && Number.isFinite(lng) && hydroMath.inBounds(lat, lng)) {
+        mapEngine.selectPoint(lat, lng);
+      }
+    },
+  });
+
+  // Wrap mapEngine.setMode so URL stays in sync when UI switches modes
+  const originalSetMode = mapEngine.setMode.bind(mapEngine);
+  mapEngine.setMode = (mode) => {
+    if (VALID_MODES.has(mode)) {
+      activeMode = mode;
+      syncUrlState({ ...activeCoords, mode: activeMode });
+    }
+    return originalSetMode(mode);
+  };
+
+  uiController = createUIController({
+    gridData,
+    vectorsData,
+    hydroMath,
+    mapEngine,
+  });
+
+  // Apply initial mode, select initial site, and populate initial cross-section
+  mapEngine.setMode(activeMode);
+  uiController.setModeUI(activeMode);
+
+  mapEngine.selectPoint(activeCoords.lat, activeCoords.lng);
+  if (urlState.lat !== null && urlState.lng !== null && hydroMath.inBounds(urlState.lat, urlState.lng)) {
+    mapEngine.flyTo(activeCoords.lat, activeCoords.lng, 12);
+  } else {
+    mapEngine.fitNationalBounds?.();
+  }
+
+  const initialTransect = hydroMath.sampleTransect(
+    DEFAULT_TRANSECT.latA,
+    DEFAULT_TRANSECT.lngA,
+    DEFAULT_TRANSECT.latB,
+    DEFAULT_TRANSECT.lngB,
+    96
+  );
+  uiController.renderTransect(initialTransect);
+
+  hideLoadingOverlay();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  bootstrap().catch(showFatalError);
+});

@@ -1,0 +1,1446 @@
+/**
+ * Somaliland HydroIntel Pro — Hydrogeological Spatial Math & Engineering Economics Engine
+ * Pure ES Module providing bilinear grid sampling, territory masking, P10/P90 uncertainty bands,
+ * cross-section transects (shallow & 0–3,500 m Deep Seismic), solar pumping ROI economics,
+ * Tier-2 geophysics, live Kriging field calibration, and GeoJSON/CSV exports.
+ */
+
+import { runLiveKrigingCalibration, simulatePumpingTest } from './tier2-engine.js';
+
+const EARTH_RADIUS_KM = 6371.0088;
+
+const DEFAULT_LITHOLOGIES = [
+  { id: 0, code: 'ALLUV', name: 'Quaternary Wadi Alluvium', specific_yield: 0.18, drilling_cost_per_m: 135, color: '#38bdf8' },
+  { id: 1, code: 'GD_BASIN', name: 'Geed Deeble / Laasdhure Alluvial-Sandstone Basin', specific_yield: 0.14, drilling_cost_per_m: 165, color: '#10b981' },
+  { id: 2, code: 'AURADU', name: 'Karstified Auradu Limestone', specific_yield: 0.08, drilling_cost_per_m: 175, color: '#06b6d4' },
+  { id: 3, code: 'TALEEX', name: 'Taleex Evaporite / Gypsum-Dolomite', specific_yield: 0.045, drilling_cost_per_m: 170, color: '#eab308' },
+  { id: 4, code: 'KARKAR', name: 'Karkar / Hawd Deep Plateau Limestone', specific_yield: 0.055, drilling_cost_per_m: 185, color: '#f59e0b' },
+  { id: 5, code: 'GUBAN', name: 'Guban Coastal Plain & Sabkha', specific_yield: 0.07, drilling_cost_per_m: 145, color: '#0ea5e9' },
+  { id: 6, code: 'VOLC_ART', name: 'Confined Volcanic-Capped Aquifer', specific_yield: 0.11, drilling_cost_per_m: 190, color: '#8b5cf6' },
+  { id: 7, code: 'BASEMENT', name: 'Precambrian Crystalline Basement Complex', specific_yield: 0.012, drilling_cost_per_m: 215, color: '#ef4444' },
+];
+
+const LITH_UNCERTAINTY_BY_CODE = {
+  ALLUV: 0.10,
+  GD_BASIN: 0.12,
+  AURADU: 0.18,
+  TALEEX: 0.17,
+  KARKAR: 0.16,
+  GUBAN: 0.15,
+  VOLC_ART: 0.14,
+  BASEMENT: 0.24,
+  PEDIMENT: 0.16,
+};
+
+const SURVEY_RECOMMENDATIONS_BY_CODE = {
+  ALLUV: 'Schlumberger VES (AB/2 = 100–150 m) along the wadi thalweg to map saturated gravel thickness and clay lenses prior to shallow rotary drilling.',
+  GD_BASIN: 'Deep Schlumberger VES (AB/2 = 300–500 m) or TEM sounding grid (150 m spacing) to delineate thick sandstone paleochannels and avoid brackish clay interbeds.',
+  AURADU: '2D Electrical Resistivity Tomography (ERT) + azimuthal VES (AB/2 = 300–450 m) to locate karstic dissolution conduits and fracture intersections in Auradu Limestone.',
+  TALEEX: 'High sulfate/gypsum salinity warning (Taleex Evaporites): run combined TEM + multi-spacing VES (AB/2 = 300–500 m) with EC/SO4 depth-zoning to isolate fresher Auradu karst beneath gypsum horizons.',
+  KARKAR: 'Deep TEM sounding + Schlumberger VES (AB/2 >= 500 m) across the Karkar/Hawd plateau to resolve deep static water levels (>150 m) and target productive limestone fracture corridors.',
+  GUBAN: 'Coastal seawater-intrusion interface VES/ERT profiling (AB/2 = 150–300 m) perpendicular to the Gulf of Aden shoreline to map the freshwater-saline wedge and avoid brackish over-pumping.',
+  VOLC_ART: 'Combined TEM + deep VES (AB/2 >= 400 m) to penetrate conductive volcanic caprock and pinpoint the confined sub-basalt aquifer horizon.',
+  BASEMENT: '2D ERT + magnetic/VLF lineament profiling with VES (AB/2 = 300 m) targeting deep fault/fracture zones; avoid drilling outside confirmed structural lineaments.',
+  PEDIMENT: 'Multi-station VES profiling (AB/2 = 250 m) perpendicular to seasonal drainage lines to identify weathered regolith pockets and limestone contacts.',
+};
+
+const BEDROCK_OFFSET_BY_CODE = {
+  ALLUV: 20,
+  GD_BASIN: 35,
+  AURADU: 28,
+  TALEEX: 26,
+  KARKAR: 32,
+  GUBAN: 24,
+  VOLC_ART: 30,
+  BASEMENT: 10,
+  PEDIMENT: 18,
+};
+
+const DEFAULT_BASEMENT_BY_CODE = {
+  ALLUV: 780,
+  GD_BASIN: 1280,
+  AURADU: 720,
+  TALEEX: 1450,
+  KARKAR: 1650,
+  GUBAN: 2400,
+  VOLC_ART: 640,
+  BASEMENT: 95,
+  PEDIMENT: 260,
+};
+
+const LULC_NAMES = {
+  10: 'Tree Cover',
+  20: 'Shrubland',
+  30: 'Grassland',
+  40: 'Cropland',
+  50: 'Urban Built-Up',
+  60: 'Bare / Sparse',
+  80: 'Permanent Water',
+  90: 'Wetland',
+};
+
+function toFiniteOrNull(val) {
+  if (val === null || val === undefined || val === '') return null;
+  const num = Number(val);
+  return Number.isFinite(num) ? num : null;
+}
+
+function toRad(deg) {
+  return (deg * Math.PI) / 180;
+}
+
+/**
+ * Great-circle Haversine distance in kilometers.
+ */
+export function haversineKm(lat1, lng1, lat2, lng2) {
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+function clamp(val, min, max) {
+  return Math.max(min, Math.min(max, val));
+}
+
+function roundTo(val, decimals = 1) {
+  const factor = 10 ** decimals;
+  return Math.round(val * factor) / factor;
+}
+
+function computeMedian(values) {
+  if (!values.length) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0
+    ? (sorted[mid - 1] + sorted[mid]) / 2
+    : sorted[mid];
+}
+
+function escapeCsvField(value) {
+  if (value === null || value === undefined) return '';
+  const str = String(value);
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+function classifyGwpz(gwpz) {
+  if (gwpz >= 85) return 'Very High';
+  if (gwpz >= 70) return 'High';
+  if (gwpz >= 50) return 'Moderate';
+  if (gwpz >= 25) return 'Low';
+  return 'Very Low';
+}
+
+function classifyWhoTds(tds) {
+  if (tds < 600) return 'Excellent';
+  if (tds <= 1000) return 'Good';
+  if (tds <= 1500) return 'Fair';
+  if (tds <= 2500) return 'Poor/Brackish';
+  return 'Saline / Non-Potable';
+}
+
+function classifyFeasibility(gwpz, yieldDay, tds, drillDepth) {
+  if (tds > 2500) return 'Marginal / High Risk';
+  if (gwpz >= 72 && yieldDay >= 450 && tds <= 1200 && drillDepth <= 280) return 'High Viability';
+  if (gwpz >= 52 && yieldDay >= 150 && tds <= 1500 && drillDepth <= 340) return 'Good Viability';
+  if (gwpz >= 30 && yieldDay >= 50 && drillDepth <= 360) return 'Moderate Viability';
+  return 'Marginal / High Risk';
+}
+
+function classifyTargetGrade(score) {
+  if (score === null || score === undefined || !Number.isFinite(score)) {
+    return 'Signal Unavailable';
+  }
+  if (score >= 80) return 'Prime WATEX Target';
+  if (score >= 65) return 'High Satellite Potential';
+  if (score >= 45) return 'Moderate Signal';
+  return 'Low Exploration Signal';
+}
+
+function classifySalinityRisk(tds) {
+  if (!Number.isFinite(tds)) return 'Moderate';
+  if (tds < 700) return 'Low';
+  if (tds <= 1200) return 'Moderate';
+  return 'Elevated';
+}
+
+function classifySustainability(ratio) {
+  if (ratio === null || ratio === undefined || !Number.isFinite(ratio)) return null;
+  if (ratio >= 1.0) return 'Sustainable';
+  if (ratio >= 0.45) return 'Watch (Managed)';
+  return 'Overdraft Risk';
+}
+
+function formatInt(val) {
+  return Number.isFinite(val) ? Math.round(val).toLocaleString('en-US') : '--';
+}
+
+function buildSatEvidenceBullets({
+  ndvi,
+  ndmi,
+  ndvi5yrStd,
+  lstC,
+  lstAnomC,
+  sarVv,
+  alosLband,
+  lineamentDensity,
+  faultDistKm,
+  rechargeMmYr,
+  recharge500mM3Yr,
+  sustainabilityRatio,
+  sustainabilityGrade,
+  salinityRisk,
+  tds,
+}) {
+  const bullets = [];
+
+  if (alosLband !== null || lineamentDensity !== null || faultDistKm !== null) {
+    const densityLabel =
+      lineamentDensity === null
+        ? 'mapped'
+        : lineamentDensity >= 65
+          ? 'dense'
+          : lineamentDensity >= 35
+            ? 'moderate'
+            : 'sparse';
+    const densityStr = lineamentDensity !== null ? `${lineamentDensity}/100` : '--';
+    const faultStr = faultDistKm !== null ? `${faultDistKm.toFixed(1)} km` : '--';
+    const sarStr = sarVv !== null ? ` (SAR VV ${sarVv.toFixed(0)}/100)` : '';
+    const alosDesc =
+      alosLband === null
+        ? ''
+        : alosLband >= 65
+          ? `; ALOS-2 L-band (${alosLband.toFixed(1)}/100) reveals strong sub-sand paleochannel/fracture return`
+          : alosLband >= 40
+            ? `; ALOS-2 L-band (${alosLband.toFixed(1)}/100) indicates moderate subsurface backscatter`
+            : `; ALOS-2 L-band (${alosLband.toFixed(1)}/100) shows weak sub-sand paleochannel signal`;
+    bullets.push(
+      `Sentinel-1 SAR shows ${densityLabel} lineament intensity (${densityStr}) at ${faultStr} from the nearest rift fault${sarStr}${alosDesc}.`
+    );
+  }
+
+  if (ndvi !== null || ndmi !== null) {
+    const moistureDesc =
+      (ndvi !== null && ndvi >= 0.2) || (ndmi !== null && ndmi >= -0.02)
+        ? 'elevated dry-season vegetation/moisture persistence'
+        : (ndvi !== null && ndvi >= 0.12) || (ndmi !== null && ndmi >= -0.1)
+          ? 'moderate wadi-corridor moisture retention'
+          : 'arid bare-soil optical reflectance';
+    const ndviStr = ndvi !== null ? ndvi.toFixed(3) : '--';
+    const ndmiStr = ndmi !== null ? ndmi.toFixed(3) : '--';
+    const persistenceStr =
+      ndvi5yrStd !== null
+        ? `, 5-yr dry-season σ ${ndvi5yrStd.toFixed(3)} (${
+            ndvi5yrStd <= 0.025
+              ? 'persistent'
+              : ndvi5yrStd <= 0.055
+                ? 'moderately variable'
+                : 'seasonally dynamic'
+          })`
+        : '';
+    bullets.push(
+      `5-year dry-season Landsat optical composite indicates ${moistureDesc} (NDVI ${ndviStr}, NDMI ${ndmiStr}${persistenceStr}).`
+    );
+  }
+
+  if (lstAnomC !== null) {
+    const sign = lstAnomC > 0 ? '+' : '';
+    const thermalDesc =
+      lstAnomC <= -1.2
+        ? 'pronounced evaporative / shallow-aquifer cooling'
+        : lstAnomC <= -0.3
+          ? 'mild subsurface moisture cooling'
+          : lstAnomC >= 1.0
+            ? 'warm dry bedrock thermal response'
+            : 'near-baseline surface temperature';
+    const lstStr = lstC !== null ? ` (LST ${lstC.toFixed(1)} °C)` : '';
+    bullets.push(
+      `Detrended Landsat thermal anomaly of ${sign}${lstAnomC.toFixed(1)} °C${lstStr} reflects ${thermalDesc}.`
+    );
+  }
+
+  if (rechargeMmYr !== null) {
+    const captureStr =
+      recharge500mM3Yr !== null ? ` (${formatInt(recharge500mM3Yr)} m³/yr in 500 m capture zone` : '';
+    const ratioStr =
+      sustainabilityRatio !== null
+        ? `; ${sustainabilityRatio.toFixed(2)}× demand — ${sustainabilityGrade})`
+        : captureStr
+          ? ')'
+          : '';
+    bullets.push(
+      `Physical water-balance net recharge is ${rechargeMmYr.toFixed(1)} mm/yr${captureStr}${ratioStr}.`
+    );
+  }
+
+  if (salinityRisk === 'Elevated') {
+    bullets.push(
+      `Elevated salinity risk (modeled TDS ${tds} mg/L): per Kenya's Lotikipi Basin lesson, satellite targets map water presence, not potability — run ground VES/TEM and EC/TDS testing before siting.`
+    );
+  } else if (salinityRisk === 'Moderate') {
+    bullets.push(
+      `Moderate salinity risk (modeled TDS ${tds} mg/L): verify permeable fracture zones and brackish clay lenses with ground VES/TEM and EC/TDS sampling (Lotikipi protocol).`
+    );
+  } else {
+    bullets.push(
+      `Low salinity risk (modeled TDS ${tds} mg/L): favorable potable groundwater chemistry; confirm depth-to-bedrock and EC/TDS with ground VES/TEM prior to drilling.`
+    );
+  }
+
+  return bullets.slice(0, 5);
+}
+
+function buildLithologyMap(metaLithologies) {
+  const map = new Map();
+  for (const item of DEFAULT_LITHOLOGIES) {
+    map.set(item.id, { ...item });
+  }
+  if (Array.isArray(metaLithologies)) {
+    for (let i = 0; i < metaLithologies.length; i++) {
+      const entry = metaLithologies[i];
+      if (!entry) continue;
+      const id = Number.isInteger(entry.id) ? entry.id : i;
+      const base = map.get(id) || DEFAULT_LITHOLOGIES[id] || { id };
+      map.set(id, { ...base, ...entry, id });
+    }
+  } else if (metaLithologies && typeof metaLithologies === 'object') {
+    for (const [key, entry] of Object.entries(metaLithologies)) {
+      if (!entry) continue;
+      const id = Number.isInteger(entry.id) ? entry.id : Number(key);
+      const base = map.get(id) || DEFAULT_LITHOLOGIES[id] || { id };
+      map.set(id, { ...base, ...entry, id });
+    }
+  }
+  return map;
+}
+
+function classifyDeepBasinRole(basementDepthM, lithCode, magNt) {
+  if (basementDepthM >= 1800) {
+    return 'Deep Rift / Graben Basin (Berbera–Nugaal–Guban Trough)';
+  }
+  if (basementDepthM >= 900) {
+    return 'Deep Rift-Margin Graben (Thick Mesozoic Sandstone)';
+  }
+  if (basementDepthM >= 450) {
+    return magNt <= -5
+      ? 'Auradu–Yesomma Sedimentary Trough (Magnetic Low)'
+      : 'Intermediate Auradu–Yesomma Sedimentary Basin';
+  }
+  if (basementDepthM >= 180) {
+    return lithCode === 'AURADU' || lithCode === 'KARKAR'
+      ? 'Carbonate Shelf / Karst Transition (Auradu–Karkar)'
+      : 'Shallow Sedimentary Cover / Pediment Transition';
+  }
+  return 'Precambrian Basement Outcrop / Shallow Regolith';
+}
+
+function computeDeepStratigraphy(elev, basementDepthM, lithCode) {
+  const depthM = clamp(Number(basementDepthM) || 450, 40, 3500);
+  const basementElev = roundTo(elev - depthM, 1);
+  let auraduThickM;
+  let sandstoneThickM;
+
+  if (lithCode === 'BASEMENT' || depthM <= 120) {
+    auraduThickM = roundTo(depthM * 0.45, 1);
+    sandstoneThickM = Math.round(depthM * 0.42);
+  } else {
+    auraduThickM = roundTo(clamp(depthM * 0.34, 40, 950), 1);
+    const basalBuffer = clamp(depthM * 0.06, 8, 120);
+    sandstoneThickM = Math.round(Math.max(0, depthM - auraduThickM - basalBuffer));
+  }
+
+  const auraduBaseElev = roundTo(elev - auraduThickM, 1);
+  const yesommaBaseElev = roundTo(Math.max(basementElev, auraduBaseElev - sandstoneThickM), 1);
+
+  return {
+    basementDepthM: Math.round(depthM),
+    sandstoneThickM: Math.max(0, Math.round(auraduBaseElev - yesommaBaseElev)),
+    auraduBaseElev,
+    yesommaBaseElev,
+    basementElev,
+  };
+}
+
+function extractBoreholes(vectorsData) {
+  const features = vectorsData?.features || [];
+  const boreholes = [];
+  for (const feat of features) {
+    if (feat?.properties?.feature_type !== 'borehole') continue;
+    const coords = feat.geometry?.coordinates;
+    if (!Array.isArray(coords) || coords.length < 2) continue;
+    boreholes.push({
+      ...feat.properties,
+      lng: Number(coords[0]),
+      lat: Number(coords[1]),
+    });
+  }
+  return boreholes;
+}
+
+function extractVesStations(vectorsData) {
+  const features = vectorsData?.features || [];
+  const stations = [];
+  for (const feat of features) {
+    if (feat?.properties?.feature_type !== 'ves_station') continue;
+    const coords = feat.geometry?.coordinates;
+    const lng = Number(Array.isArray(coords) ? coords[0] : feat.properties?.lng);
+    const lat = Number(Array.isArray(coords) ? coords[1] : feat.properties?.lat);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    stations.push({
+      ...feat.properties,
+      lng,
+      lat,
+    });
+  }
+  return stations.sort((a, b) => String(a.code || '').localeCompare(String(b.code || '')));
+}
+
+/**
+ * Creates the hydrogeological math & engineering economics instance
+ * bound to the loaded gridData and vectorsData.
+ */
+export function createHydroMath(gridData, vectorsData) {
+  const meta = gridData?.meta || {};
+  const bounds = meta.bounds || { south: 8.0, north: 11.55, west: 42.65, east: 49.0 };
+  const rows = Number(meta.rows) || 144;
+  const cols = Number(meta.cols) || 256;
+  const grids = gridData?.grids || {};
+  const stats = gridData?.stats || {};
+  const hasMask = Array.isArray(grids.mask) && grids.mask.length >= rows * cols;
+  const lithMap = buildLithologyMap(meta.lithologies);
+  const boreholes = extractBoreholes(vectorsData);
+  const vesStations = extractVesStations(vectorsData);
+  let customBoreholes = [];
+  let activeCalibration = null;
+  let baselineReportCache = null;
+
+  function inBoxBounds(lat, lng) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+    return (
+      lat >= bounds.south &&
+      lat <= bounds.north &&
+      lng >= bounds.west &&
+      lng <= bounds.east
+    );
+  }
+
+  function inBounds(lat, lng) {
+    if (!inBoxBounds(lat, lng)) return false;
+    if (!hasMask) return true;
+    const idx = gridIndices(lat, lng);
+    return Number(grids.mask[idx.nr * cols + idx.nc]) === 1;
+  }
+
+  function gridIndices(lat, lng) {
+    const latSpan = bounds.north - bounds.south || 1;
+    const lngSpan = bounds.east - bounds.west || 1;
+    const rf = clamp(((bounds.north - lat) / latSpan) * (rows - 1), 0, rows - 1);
+    const cf = clamp(((lng - bounds.west) / lngSpan) * (cols - 1), 0, cols - 1);
+    const r0 = Math.min(Math.floor(rf), Math.max(0, rows - 2));
+    const c0 = Math.min(Math.floor(cf), Math.max(0, cols - 2));
+    const r1 = Math.min(r0 + 1, rows - 1);
+    const c1 = Math.min(c0 + 1, cols - 1);
+    return {
+      rf,
+      cf,
+      r0,
+      r1,
+      c0,
+      c1,
+      dr: rf - r0,
+      dc: cf - c0,
+      nr: clamp(Math.round(rf), 0, rows - 1),
+      nc: clamp(Math.round(cf), 0, cols - 1),
+    };
+  }
+
+  function bilinear(arr, idx) {
+    if (!arr || !arr.length) return 0;
+    const v00 = arr[idx.r0 * cols + idx.c0] ?? 0;
+    const v01 = arr[idx.r0 * cols + idx.c1] ?? v00;
+    const v10 = arr[idx.r1 * cols + idx.c0] ?? v00;
+    const v11 = arr[idx.r1 * cols + idx.c1] ?? v00;
+    const top = v00 * (1 - idx.dc) + v01 * idx.dc;
+    const bot = v10 * (1 - idx.dc) + v11 * idx.dc;
+    return top * (1 - idx.dr) + bot * idx.dr;
+  }
+
+  function bilinearOptional(arr, idx) {
+    if (!Array.isArray(arr) || !arr.length) return null;
+    const raw00 = toFiniteOrNull(arr[idx.r0 * cols + idx.c0]);
+    const raw01 = toFiniteOrNull(arr[idx.r0 * cols + idx.c1]);
+    const raw10 = toFiniteOrNull(arr[idx.r1 * cols + idx.c0]);
+    const raw11 = toFiniteOrNull(arr[idx.r1 * cols + idx.c1]);
+    const fallback = raw00 ?? raw01 ?? raw10 ?? raw11;
+    if (fallback === null) return null;
+    const n00 = raw00 ?? fallback;
+    const n01 = raw01 ?? n00;
+    const n10 = raw10 ?? n00;
+    const n11 = raw11 ?? n00;
+    const top = n00 * (1 - idx.dc) + n01 * idx.dc;
+    const bot = n10 * (1 - idx.dc) + n11 * idx.dc;
+    const val = top * (1 - idx.dr) + bot * idx.dr;
+    return Number.isFinite(val) ? val : null;
+  }
+
+  function sampleNearestOptional(arr, idx) {
+    if (!Array.isArray(arr) || !arr.length) return null;
+    return toFiniteOrNull(arr[idx.nr * cols + idx.nc]);
+  }
+
+  function findNearestBorehole(lat, lng) {
+    const allWells = customBoreholes.length ? [...boreholes, ...customBoreholes] : boreholes;
+    if (!allWells.length) return null;
+    let best = null;
+    let bestDist = Infinity;
+    for (const bh of allWells) {
+      const d = haversineKm(lat, lng, bh.lat, bh.lng);
+      if (d < bestDist) {
+        bestDist = d;
+        best = bh;
+      }
+    }
+    return best ? { ...best, distKm: roundTo(bestDist, 2) } : null;
+  }
+
+  function findNearestVes(lat, lng) {
+    if (!vesStations.length) return null;
+    let best = null;
+    let bestDist = Infinity;
+    for (const st of vesStations) {
+      const d = haversineKm(lat, lng, st.lat, st.lng);
+      if (d < bestDist) {
+        bestDist = d;
+        best = st;
+      }
+    }
+    return best ? { ...best, distKm: roundTo(bestDist, 2) } : null;
+  }
+
+  function samplePointInternal(lat, lng, applyCustomDelta = true) {
+    const inside = inBounds(lat, lng);
+    const nearestBorehole = Number.isFinite(lat) && Number.isFinite(lng)
+      ? findNearestBorehole(lat, lng)
+      : null;
+
+    if (!inside) {
+      return {
+        inBounds: false,
+        lat,
+        lng,
+        outsideReason: 'Outside Somaliland Territory / Coastal Waters',
+        elev: null,
+        slope: null,
+        twi: null,
+        swl: null,
+        swlP10: null,
+        swlP90: null,
+        drillDepth: null,
+        drillP10: null,
+        drillP90: null,
+        yieldHr: null,
+        yieldDay: null,
+        yieldYear: null,
+        storageM3Km2: null,
+        storage500mRadiusM3: null,
+        gwpz: null,
+        gwpzLabel: 'Outside Domain',
+        tds: null,
+        ec: null,
+        whoGrade: 'Unknown',
+        lithology: null,
+        nearestBorehole,
+        surveyRecommendation: 'Select a point inside Somaliland national territory (8.00°N–11.55°N, 42.65°E–49.00°E).',
+        feasibilityGrade: 'Outside Domain',
+        sat: null,
+        tier1: null,
+        tier2: null,
+      };
+    }
+
+    const idx = gridIndices(lat, lng);
+    const elev = roundTo(bilinear(grids.elev, idx), 1);
+    const slope = roundTo(bilinear(grids.slope, idx), 1);
+    const twi = roundTo(bilinear(grids.twi, idx), 2);
+    const baseSwlRaw = bilinear(grids.swl, idx);
+    const baseDrillRaw = Math.max(baseSwlRaw + 15, bilinear(grids.drill_depth, idx));
+    const baseYieldHr = Math.max(0.2, bilinear(grids.yield_hr, idx));
+    const baseYieldDay = Math.max(1, bilinear(grids.yield_day, idx));
+    const baseTds = clamp(bilinear(grids.tds, idx), 300, 4500);
+
+    const customCalibrated = Boolean(applyCustomDelta && activeCalibration && customBoreholes.length > 0);
+    const delta = customCalibrated
+      ? activeCalibration.evaluateDelta(lat, lng)
+      : { dSwl: 0, dYieldHr: 0, dTds: 0, dStd: 0 };
+
+    const swlRaw = customCalibrated ? clamp(baseSwlRaw + delta.dSwl, 2, 340) : baseSwlRaw;
+    const drillRaw = Math.max(swlRaw + 15, baseDrillRaw);
+    const yieldHr = roundTo(
+      customCalibrated ? clamp(baseYieldHr + delta.dYieldHr, 0.2, 200) : baseYieldHr,
+      1
+    );
+    const hrToDayRatio = baseYieldHr > 0 ? clamp(baseYieldDay / baseYieldHr, 12, 24) : 20;
+    const yieldDay = Math.round(
+      customCalibrated ? Math.max(1, yieldHr * hrToDayRatio) : baseYieldDay
+    );
+    const yieldYear = Math.round(yieldDay * 365);
+    const storageM3Km2 = roundTo(Math.max(0, bilinear(grids.storage_m3_km2, idx)), 1);
+    // storage_m3_km2 is in thousand m³/km²; 500 m radius circle area is pi * 0.25 km²
+    const storage500mRadiusM3 = Math.round(storageM3Km2 * 1000 * Math.PI * 0.25);
+    const gwpz = Math.round(clamp(bilinear(grids.gwpz, idx), 0, 100));
+    const tds = Math.round(clamp(baseTds + (customCalibrated ? delta.dTds : 0), 300, 4500));
+    const ec = Math.round(tds / 0.65);
+
+    const lithId = Number(grids.lith?.[idx.nr * cols + idx.nc] ?? 4);
+    const lithology = lithMap.get(lithId) || DEFAULT_LITHOLOGIES[lithId] || DEFAULT_LITHOLOGIES[4];
+    const lithCode = lithology.code || 'KARKAR';
+
+    const swl = roundTo(swlRaw, 1);
+    const drillDepth = Math.round(drillRaw);
+
+    // Tier-1 multi-sensor, Kriging uncertainty, and physical water-balance grids
+    const alosLbandRaw = bilinearOptional(grids.alos_lband, idx);
+    const ndvi5yrStdRaw = bilinearOptional(grids.ndvi_5yr_std, idx);
+    const lulcClassRaw = sampleNearestOptional(grids.lulc_class, idx);
+    const modisEtRaw = bilinearOptional(grids.modis_et_mm, idx);
+    const soilSandRaw = bilinearOptional(grids.soil_sand_pct, idx);
+    const soilClayRaw = bilinearOptional(grids.soil_clay_pct, idx);
+    const rainMmYrRaw = bilinearOptional(grids.rain_mm_yr, idx);
+    const rechargeMmYrRaw = bilinearOptional(grids.recharge_mm_yr, idx);
+    const krigingStdRaw = bilinearOptional(grids.kriging_std_m, idx);
+
+    const alosLband = alosLbandRaw !== null ? roundTo(clamp(alosLbandRaw, 0, 100), 1) : null;
+    const ndvi5yrStd = ndvi5yrStdRaw !== null ? roundTo(Math.max(0, ndvi5yrStdRaw), 3) : null;
+    const lulcClass = lulcClassRaw !== null ? Math.round(lulcClassRaw) : null;
+    const lulcName = lulcClass !== null ? (LULC_NAMES[lulcClass] || `Class ${lulcClass}`) : null;
+    const modisEtMm = modisEtRaw !== null ? roundTo(Math.max(0, modisEtRaw), 1) : null;
+    const soilSandPct = soilSandRaw !== null ? roundTo(clamp(soilSandRaw, 0, 100), 1) : null;
+    const soilClayPct = soilClayRaw !== null ? roundTo(clamp(soilClayRaw, 0, 100), 1) : null;
+    const rainMmYr = rainMmYrRaw !== null ? roundTo(Math.max(0, rainMmYrRaw), 1) : null;
+    const rechargeMmYr = rechargeMmYrRaw !== null ? roundTo(Math.max(0, rechargeMmYrRaw), 1) : null;
+    const krigingStdM = krigingStdRaw !== null
+      ? roundTo(Math.max(1.5, krigingStdRaw + (customCalibrated ? delta.dStd : 0)), 1)
+      : null;
+
+    // 1 mm/yr * 1 km² = 1,000 m³/yr
+    const rechargeM3Km2Yr = rechargeMmYr !== null ? Math.round(rechargeMmYr * 1000) : null;
+    const recharge500mM3Yr = rechargeM3Km2Yr !== null ? Math.round(rechargeM3Km2Yr * Math.PI * 0.25) : null;
+    const sustainabilityRatio = recharge500mM3Yr !== null
+      ? roundTo(recharge500mM3Yr / Math.max(1, yieldYear), 2)
+      : null;
+    const sustainabilityGrade = classifySustainability(sustainabilityRatio);
+
+    let swlP10;
+    let swlP90;
+    let drillP10;
+    let drillP90;
+
+    if (krigingStdM !== null) {
+      swlP10 = Math.max(3, roundTo(swl - 1.28 * krigingStdM, 1));
+      swlP90 = Math.max(swl, roundTo(swl + 1.28 * krigingStdM, 1));
+      const relKriging = (1.28 * krigingStdM) / Math.max(10, swl);
+      const drillBand = Math.max(
+        1.28 * krigingStdM,
+        drillDepth * clamp(relKriging * 0.9, 0.04, 0.35)
+      );
+      drillP10 = Math.max(Math.round(swlP10 + 10), Math.round(drillDepth - drillBand));
+      drillP90 = Math.max(drillDepth, Math.round(drillDepth + drillBand));
+    } else {
+      const lithBand = LITH_UNCERTAINTY_BY_CODE[lithCode] ?? 0.16;
+      const slopeBand = Math.min(0.12, (slope / 30) * 0.12);
+      const relBand = lithBand + slopeBand;
+
+      swlP10 = Math.max(2, roundTo(swl * (1 - relBand * 0.85), 1));
+      swlP90 = Math.max(swl, roundTo(swl * (1 + relBand * 1.15), 1));
+      drillP10 = Math.max(Math.round(swlP10 + 10), Math.round(drillDepth * (1 - relBand * 0.75)));
+      drillP90 = Math.max(drillDepth, Math.round(drillDepth * (1 + relBand * 1.05)));
+    }
+
+    // Additive WATEX multi-sensor satellite & seismic interpolation
+    const ndviRaw = bilinearOptional(grids.ndvi, idx);
+    const ndmiRaw = bilinearOptional(grids.ndmi, idx);
+    const lstCRaw = bilinearOptional(grids.lst_c, idx);
+    const lstAnomRaw = bilinearOptional(grids.lst_anom_c, idx);
+    const sarVvRaw = bilinearOptional(grids.sar_vv, idx);
+    const lineamentRaw = bilinearOptional(grids.lineament_density, idx);
+    const faultDistRaw = bilinearOptional(grids.fault_dist_km, idx);
+    const targetScoreRaw = bilinearOptional(grids.sat_target_score, idx);
+
+    const ndvi = ndviRaw !== null ? roundTo(ndviRaw, 3) : null;
+    const ndmi = ndmiRaw !== null ? roundTo(ndmiRaw, 3) : null;
+    const lstC = lstCRaw !== null ? roundTo(lstCRaw, 1) : null;
+    const lstAnomC = lstAnomRaw !== null ? roundTo(lstAnomRaw, 2) : null;
+    const sarVv = sarVvRaw !== null ? roundTo(clamp(sarVvRaw, 0, 100), 1) : null;
+    const lineamentDensity = lineamentRaw !== null ? Math.round(clamp(lineamentRaw, 0, 100)) : null;
+    const faultDistKm = faultDistRaw !== null ? roundTo(Math.max(0, faultDistRaw), 2) : null;
+    const targetScore = targetScoreRaw !== null ? Math.round(clamp(targetScoreRaw, 0, 100)) : null;
+    const targetGrade = classifyTargetGrade(targetScore);
+    const salinityRisk = classifySalinityRisk(tds);
+    const evidenceBullets = buildSatEvidenceBullets({
+      ndvi,
+      ndmi,
+      ndvi5yrStd,
+      lstC,
+      lstAnomC,
+      sarVv,
+      alosLband,
+      lineamentDensity,
+      faultDistKm,
+      rechargeMmYr,
+      recharge500mM3Yr,
+      sustainabilityRatio,
+      sustainabilityGrade,
+      salinityRisk,
+      tds,
+    });
+
+    // Tier-2 Aeromagnetics, Crystalline Basement Depth, & Aquifer Transmissivity
+    const magNtRaw = bilinearOptional(grids.mag_nt, idx);
+    const magGradRaw = bilinearOptional(grids.mag_grad, idx);
+    const basementDepthRaw = bilinearOptional(grids.basement_depth_m, idx);
+    const transmissivityRaw = bilinearOptional(grids.transmissivity_m2_day, idx);
+
+    const magNt = magNtRaw !== null ? roundTo(magNtRaw, 2) : 0;
+    const magGrad = magGradRaw !== null ? roundTo(Math.max(0, magGradRaw), 2) : 0;
+    const fallbackBasement = DEFAULT_BASEMENT_BY_CODE[lithCode] ?? Math.max(drillDepth + 40, 450);
+    const strat = computeDeepStratigraphy(
+      elev,
+      basementDepthRaw !== null ? basementDepthRaw : fallbackBasement,
+      lithCode
+    );
+
+    const baseTransmissivity = transmissivityRaw !== null
+      ? clamp(transmissivityRaw, 2, 650)
+      : clamp(baseYieldHr * 5.2, 2, 580);
+    const transmissivityM2Day = roundTo(
+      customCalibrated
+        ? clamp(baseTransmissivity * (yieldHr / Math.max(0.2, baseYieldHr)), 2, 650)
+        : baseTransmissivity,
+      1
+    );
+    const transmissivityM2Sec = Number((transmissivityM2Day / 86400).toPrecision(4));
+    const saturatedThickM = Math.max(12, drillDepth - swl);
+    const hydraulicKMDay = roundTo(transmissivityM2Day / saturatedThickM, 2);
+    const specificCapacity = simulatePumpingTest({
+      transmissivityM2Day,
+      yieldM3Hr: yieldHr,
+      durationHrs: 24,
+    }).specificCapacity;
+    const nearestVes = findNearestVes(lat, lng);
+    const deepBasinRole = classifyDeepBasinRole(strat.basementDepthM, lithCode, magNt);
+
+    return {
+      inBounds: true,
+      lat: roundTo(lat, 5),
+      lng: roundTo(lng, 5),
+      elev,
+      slope,
+      twi,
+      swl,
+      swlP10,
+      swlP90,
+      drillDepth,
+      drillP10,
+      drillP90,
+      yieldHr,
+      yieldDay,
+      yieldYear,
+      storageM3Km2,
+      storage500mRadiusM3,
+      gwpz,
+      gwpzLabel: classifyGwpz(gwpz),
+      tds,
+      ec,
+      whoGrade: classifyWhoTds(tds),
+      lithology,
+      nearestBorehole,
+      surveyRecommendation: SURVEY_RECOMMENDATIONS_BY_CODE[lithCode] || SURVEY_RECOMMENDATIONS_BY_CODE.KARKAR,
+      feasibilityGrade: classifyFeasibility(gwpz, yieldDay, tds, drillDepth),
+      sat: {
+        ndvi,
+        ndmi,
+        lstC,
+        lstAnomC,
+        sarVv,
+        lineamentDensity,
+        faultDistKm,
+        targetScore,
+        targetGrade,
+        salinityRisk,
+        evidenceBullets,
+      },
+      tier1: {
+        alosLband,
+        ndvi5yrStd,
+        lulcClass,
+        lulcName,
+        modisEtMm,
+        soilSandPct,
+        soilClayPct,
+        rainMmYr,
+        rechargeMmYr,
+        rechargeM3Km2Yr,
+        recharge500mM3Yr,
+        krigingStdM,
+        sustainabilityRatio,
+        sustainabilityGrade,
+      },
+      tier2: {
+        magNt,
+        magGrad,
+        basementDepthM: strat.basementDepthM,
+        sandstoneThickM: strat.sandstoneThickM,
+        transmissivityM2Day,
+        transmissivityM2Sec,
+        hydraulicKMDay,
+        specificCapacity,
+        nearestVes,
+        deepBasinRole,
+        customCalibrated,
+      },
+    };
+  }
+
+  function samplePoint(lat, lng) {
+    return samplePointInternal(lat, lng, true);
+  }
+
+  function sampleBasePoint(lat, lng) {
+    return samplePointInternal(lat, lng, false);
+  }
+
+  function sampleTransect(latA, lngA, latB, lngB, steps = 96) {
+    const count = Math.max(2, Math.round(steps));
+    const totalDistKm = roundTo(haversineKm(latA, lngA, latB, lngB), 2);
+    const samples = [];
+    let inTerritoryCount = 0;
+    let outOfTerritoryCount = 0;
+
+    for (let i = 0; i < count; i++) {
+      const t = i / (count - 1);
+      const lat = latA + (latB - latA) * t;
+      const lng = lngA + (lngB - lngA) * t;
+      const distKm = roundTo(totalDistKm * t, 2);
+      const pt = samplePoint(lat, lng);
+
+      if (!pt.inBounds) {
+        outOfTerritoryCount++;
+        samples.push({
+          distKm,
+          lat: roundTo(lat, 5),
+          lng: roundTo(lng, 5),
+          inTerritory: false,
+          outsideReason: pt.outsideReason || 'Outside Somaliland Territory / Coastal Waters',
+          elev: null,
+          waterTableElev: null,
+          drillBottomElev: null,
+          bedrockElev: null,
+          basementElev: null,
+          auraduBaseElev: null,
+          yesommaBaseElev: null,
+          swl: null,
+          yieldDay: null,
+          lithId: null,
+          lithColor: '#475569',
+          lithName: pt.outsideReason || 'Outside Somaliland Territory',
+        });
+        continue;
+      }
+
+      inTerritoryCount++;
+      const lithId = pt.lithology.id;
+      const lithCode = pt.lithology.code || 'KARKAR';
+      const bedrockOffset = BEDROCK_OFFSET_BY_CODE[lithCode] ?? 20;
+      const waterTableElev = roundTo(pt.elev - pt.swl, 1);
+      const drillBottomElev = roundTo(pt.elev - pt.drillDepth, 1);
+      const bedrockElev = roundTo(drillBottomElev - bedrockOffset, 1);
+      const strat = computeDeepStratigraphy(pt.elev, pt.tier2?.basementDepthM, lithCode);
+
+      samples.push({
+        distKm,
+        lat: pt.lat,
+        lng: pt.lng,
+        inTerritory: true,
+        elev: pt.elev,
+        waterTableElev,
+        drillBottomElev,
+        bedrockElev,
+        basementElev: strat.basementElev,
+        auraduBaseElev: strat.auraduBaseElev,
+        yesommaBaseElev: strat.yesommaBaseElev,
+        swl: pt.swl,
+        yieldDay: pt.yieldDay,
+        lithId,
+        lithColor: pt.lithology.color,
+        lithName: pt.lithology.name,
+      });
+    }
+
+    return {
+      totalDistKm,
+      latA: roundTo(latA, 5),
+      lngA: roundTo(lngA, 5),
+      latB: roundTo(latB, 5),
+      lngB: roundTo(lngB, 5),
+      crossesCoastalOrOutside: outOfTerritoryCount > 0,
+      inTerritoryCount,
+      outOfTerritoryCount,
+      samples,
+    };
+  }
+
+  function calculateEconomics(site, params = {}) {
+    const targetDailyM3 = Math.max(1, Number(params.targetDailyM3) || 250);
+    const pumpHoursPerDay = clamp(Number(params.pumpHoursPerDay) || 8, 1, 24);
+    const tankerPricePerM3 = Math.max(0.25, Number(params.tankerPricePerM3) || 4.5);
+
+    const safeSite = site && site.inBounds ? site : samplePoint(9.71, 44.08);
+    const siteYieldHr = Math.max(0.5, safeSite.yieldHr || 1);
+    const siteYieldDay = Math.max(2, safeSite.yieldDay || siteYieldHr * 20);
+    const perWellDailyM3 = Math.max(2, Math.min(siteYieldDay, siteYieldHr * pumpHoursPerDay));
+    const wellsNeeded = Math.max(1, Math.ceil(targetDailyM3 / perWellDailyM3));
+
+    const targetDepthM = Math.round(safeSite.drillDepth);
+    const availableSubmergence = Math.max(5, targetDepthM - safeSite.swl);
+    const drawdownM = Math.min(25, availableSubmergence * 0.35);
+    const staticAndFrictionHeadM = 18; // riser losses + elevated tank head
+    const tdhM = Math.round(safeSite.swl + drawdownM + staticAndFrictionHeadM);
+
+    const flowPerWellM3Hr = Math.min(siteYieldHr, targetDailyM3 / (wellsNeeded * pumpHoursPerDay));
+    const flowM3Sec = flowPerWellM3Hr / 3600;
+    const hydraulicKw = (1000 * 9.81 * flowM3Sec * tdhM) / 1000;
+    const pumpEfficiency = 0.52;
+    const pumpKwPerWell = Math.max(0.75, hydraulicKw / pumpEfficiency);
+    const pumpKw = roundTo(pumpKwPerWell * wellsNeeded, 2);
+    // Somaliland solar array oversizing factor (~1.45x motor kW for 5.8 PSH + inverter/temp derate)
+    const solarKwp = roundTo(pumpKw * 1.45, 2);
+
+    const drillingCostPerM = safeSite.lithology?.drilling_cost_per_m ?? 175;
+    const drillingCostUsd = Math.round(wellsNeeded * targetDepthM * drillingCostPerM);
+    const casingCostUsd = Math.round(wellsNeeded * targetDepthM * 68);
+    const pumpSolarCostUsd = Math.round(
+      wellsNeeded * (3200 + pumpKwPerWell * 1150) + solarKwp * 1350
+    );
+    const surveyCostUsd = Math.round(2800 + Math.max(0, wellsNeeded - 1) * 1400);
+    const totalCapexUsd = drillingCostUsd + casingCostUsd + pumpSolarCostUsd + surveyCostUsd;
+
+    const annualOmUsd = Math.round(totalCapexUsd * 0.032 + wellsNeeded * 1200);
+    const crf20Yr8Pct = 0.10185;
+    const annualProducedM3 = targetDailyM3 * 365;
+    const lcowPerM3 = roundTo((totalCapexUsd * crf20Yr8Pct + annualOmUsd) / annualProducedM3, 2);
+
+    const annualTankerCost = annualProducedM3 * tankerPricePerM3;
+    const annualTankerSavingsUsd = Math.round(annualTankerCost - annualOmUsd);
+    const paybackMonths = annualTankerSavingsUsd > 0
+      ? Math.round((totalCapexUsd / annualTankerSavingsUsd) * 12)
+      : 999;
+
+    let viabilityLabel = 'High CapEx / Marginal';
+    if (paybackMonths <= 18 && lcowPerM3 <= 1.2) {
+      viabilityLabel = 'Highly Bankable';
+    } else if (paybackMonths <= 36 && lcowPerM3 <= 2.2) {
+      viabilityLabel = 'Economically Viable';
+    } else if (paybackMonths <= 72) {
+      viabilityLabel = 'Moderate ROI';
+    }
+
+    return {
+      wellsNeeded,
+      targetDepthM,
+      tdhM,
+      pumpKw,
+      solarKwp,
+      drillingCostUsd,
+      casingCostUsd,
+      pumpSolarCostUsd,
+      surveyCostUsd,
+      totalCapexUsd,
+      annualOmUsd,
+      lcowPerM3,
+      annualTankerSavingsUsd,
+      paybackMonths,
+      viabilityLabel,
+    };
+  }
+
+  let cachedRegionalMetrics = null;
+
+  function getRegionalMetrics() {
+    if (cachedRegionalMetrics) return cachedRegionalMetrics;
+
+    const totalCells = rows * cols;
+    const swlArr = grids.swl || [];
+    const drillArr = grids.drill_depth || [];
+    const yieldDayArr = grids.yield_day || [];
+    const storageArr = grids.storage_m3_km2 || [];
+    const lithArr = grids.lith || [];
+
+    const midLat = (bounds.south + bounds.north) / 2;
+    const fallbackDxM = (haversineKm(midLat, bounds.west, midLat, bounds.east) * 1000) / cols;
+    const fallbackDyM = (haversineKm(bounds.south, bounds.west, bounds.north, bounds.west) * 1000) / rows;
+    const cellSizeM = meta.cell_size_m || { x: fallbackDxM, y: fallbackDyM };
+    const cellAreaKm2 = (Number(cellSizeM.x) * Number(cellSizeM.y)) / 1e6;
+
+    let sumSwl = 0;
+    let sumDrill = 0;
+    let highYieldCells = 0;
+    let computedStorageM3 = 0;
+    const lithBuckets = new Map();
+
+    for (const [id, lith] of lithMap.entries()) {
+      lithBuckets.set(id, {
+        id,
+        code: lith.code,
+        name: lith.name,
+        color: lith.color,
+        cellCount: 0,
+        sumYieldDay: 0,
+        sumSwl: 0,
+      });
+    }
+
+    const len = Math.min(totalCells, swlArr.length || totalCells);
+    const maskArr = hasMask ? grids.mask : null;
+    const maskedSwl = [];
+    const maskedDrill = [];
+    let maskedCount = 0;
+
+    for (let i = 0; i < len; i++) {
+      if (maskArr && Number(maskArr[i]) !== 1) continue;
+      maskedCount++;
+
+      const s = swlArr[i] ?? 0;
+      const d = drillArr[i] ?? 0;
+      const y = yieldDayArr[i] ?? 0;
+      const st = storageArr[i] ?? 0;
+      const lId = Number(lithArr[i] ?? 4);
+
+      maskedSwl.push(s);
+      maskedDrill.push(d);
+      sumSwl += s;
+      sumDrill += d;
+      if (y >= 350) highYieldCells++;
+      computedStorageM3 += st * 1000 * cellAreaKm2;
+
+      if (!lithBuckets.has(lId)) {
+        const fallback = DEFAULT_LITHOLOGIES[lId] || { id: lId, code: `L${lId}`, name: `Unit ${lId}`, color: '#94a3b8' };
+        lithBuckets.set(lId, { ...fallback, cellCount: 0, sumYieldDay: 0, sumSwl: 0 });
+      }
+      const bucket = lithBuckets.get(lId);
+      bucket.cellCount++;
+      bucket.sumYieldDay += y;
+      bucket.sumSwl += s;
+    }
+
+    const denom = Math.max(1, maskedCount);
+    const lithologyDistribution = [...lithBuckets.values()]
+      .filter((b) => b.cellCount > 0)
+      .sort((a, b) => b.cellCount - a.cellCount)
+      .map((b) => ({
+        id: b.id,
+        code: b.code,
+        name: b.name,
+        color: b.color,
+        cellCount: b.cellCount,
+        pct: roundTo((b.cellCount / denom) * 100, 1),
+        areaKm2: roundTo(b.cellCount * cellAreaKm2, 1),
+        meanYieldDay: Math.round(b.sumYieldDay / b.cellCount),
+        meanSwl: roundTo(b.sumSwl / b.cellCount, 1),
+      }));
+
+    const tierCounts = { high: 0, medium: 0, low: 0, dryOrMarginal: 0 };
+    for (const bh of boreholes) {
+      const qHr = Number(bh.yield_m3_hr) || 0;
+      if (qHr >= 40) tierCounts.high++;
+      else if (qHr >= 15) tierCounts.medium++;
+      else if (qHr >= 5) tierCounts.low++;
+      else tierCounts.dryOrMarginal++;
+    }
+
+    cachedRegionalMetrics = {
+      totalCells: maskedCount,
+      gridCellsTotal: len,
+      studyAreaKm2: roundTo(maskedCount * cellAreaKm2, 1),
+      meanSwlM: roundTo(sumSwl / denom, 1),
+      medianSwlM: roundTo(computeMedian(maskedSwl), 1),
+      meanDrillDepthM: roundTo(sumDrill / denom, 1),
+      medianDrillDepthM: roundTo(computeMedian(maskedDrill), 1),
+      highYieldAreaKm2: roundTo(highYieldCells * cellAreaKm2, 1),
+      totalRecoverableStorageM3: Math.round(
+        Number(stats.total_recoverable_storage_m3) || computedStorageM3
+      ),
+      totalAnnualRechargeM3: Math.round(Number(stats.total_annual_recharge_m3) || 0),
+      boreholeCount: boreholes.length,
+      boreholeTierCounts: tierCounts,
+      lithologyDistribution,
+    };
+
+    return cachedRegionalMetrics;
+  }
+
+  function getExplorationTargets() {
+    const features = Array.isArray(vectorsData?.features) ? vectorsData.features : [];
+    return features
+      .filter((feat) => feat?.properties?.feature_type === 'target_zone')
+      .map((feat) => {
+        const props = feat.properties || {};
+        const coords = feat.geometry?.coordinates;
+        const lng = Number(Array.isArray(coords) ? coords[0] : props.lng);
+        const lat = Number(Array.isArray(coords) ? coords[1] : props.lat);
+        return {
+          ...props,
+          lat,
+          lng,
+        };
+      })
+      .filter((target) => Number.isFinite(target.lat) && Number.isFinite(target.lng))
+      .sort((a, b) => (Number(a.rank) || 999) - (Number(b.rank) || 999));
+  }
+
+  function getSeismicContext() {
+    const features = Array.isArray(vectorsData?.features) ? vectorsData.features : [];
+    const faults = [];
+    const seismicEvents = [];
+
+    for (const feat of features) {
+      const props = feat?.properties;
+      const ft = props?.feature_type;
+      if (ft === 'seismic_fault' || ft === 'fault') {
+        faults.push({
+          ...props,
+          geometry: feat.geometry || null,
+          coordinates: feat.geometry?.coordinates || [],
+        });
+      } else if (ft === 'seismic_event') {
+        const coords = feat.geometry?.coordinates;
+        const lng = Number(Array.isArray(coords) ? coords[0] : props?.lng);
+        const lat = Number(Array.isArray(coords) ? coords[1] : props?.lat);
+        if (Number.isFinite(lat) && Number.isFinite(lng)) {
+          seismicEvents.push({
+            ...props,
+            lat,
+            lng,
+            depthKm: Number.isFinite(Number(coords?.[2]))
+              ? Number(coords[2])
+              : props?.depth_km ?? null,
+          });
+        }
+      }
+    }
+
+    return {
+      satelliteMeta: meta.satellite || null,
+      seismicMeta: meta.seismic || null,
+      faults,
+      seismicEvents,
+    };
+  }
+
+  function getValidationMetrics() {
+    return {
+      validation: meta.validation || null,
+      tier1: meta.tier1 || null,
+    };
+  }
+
+  function getSwimsSummary() {
+    const features = Array.isArray(vectorsData?.features) ? vectorsData.features : [];
+    let total = 0;
+    let functional = 0;
+    let nonFunctional = 0;
+    let abandoned = 0;
+    let unknown = 0;
+
+    for (const feat of features) {
+      const props = feat?.properties;
+      if (props?.feature_type !== 'swims_well') continue;
+      total++;
+      const status = String(props.status || '').trim().toLowerCase();
+      if (status === 'functional') {
+        functional++;
+      } else if (status === 'non-functional' || status === 'non_functional' || status === 'nonfunctional') {
+        nonFunctional++;
+      } else if (status === 'abandoned') {
+        abandoned++;
+      } else {
+        unknown++;
+      }
+    }
+
+    return {
+      total,
+      functional,
+      nonFunctional,
+      abandoned,
+      unknown,
+    };
+  }
+
+  function exportSiteGeoJSON(site, transect = null) {
+    const features = [];
+
+    if (site && Number.isFinite(site.lat) && Number.isFinite(site.lng)) {
+      features.push({
+        type: 'Feature',
+        geometry: {
+          type: 'Point',
+          coordinates: [site.lng, site.lat],
+        },
+        properties: {
+          feature_type: 'inspected_site',
+          generated_at: new Date().toISOString(),
+          elevation_m_asl: site.elev,
+          slope_deg: site.slope,
+          twi: site.twi,
+          swl_m_bgl: site.swl,
+          swl_p10_m: site.swlP10,
+          swl_p90_m: site.swlP90,
+          recommended_drill_depth_m: site.drillDepth,
+          drill_p10_m: site.drillP10,
+          drill_p90_m: site.drillP90,
+          yield_m3_hr: site.yieldHr,
+          yield_m3_day: site.yieldDay,
+          yield_m3_year: site.yieldYear,
+          storage_thousand_m3_km2: site.storageM3Km2,
+          storage_500m_radius_m3: site.storage500mRadiusM3,
+          gwpz_score: site.gwpz,
+          gwpz_class: site.gwpzLabel,
+          tds_mg_l: site.tds,
+          ec_us_cm: site.ec,
+          who_grade: site.whoGrade,
+          lithology_code: site.lithology?.code ?? null,
+          lithology_name: site.lithology?.name ?? null,
+          feasibility_grade: site.feasibilityGrade,
+          survey_recommendation: site.surveyRecommendation,
+          nearest_borehole_code: site.nearestBorehole?.code ?? null,
+          nearest_borehole_dist_km: site.nearestBorehole?.distKm ?? null,
+          sat_ndvi: site.sat?.ndvi ?? null,
+          sat_ndmi: site.sat?.ndmi ?? null,
+          sat_lst_c: site.sat?.lstC ?? null,
+          sat_lst_anom_c: site.sat?.lstAnomC ?? null,
+          sat_sar_vv: site.sat?.sarVv ?? null,
+          sat_lineament_density: site.sat?.lineamentDensity ?? null,
+          sat_fault_dist_km: site.sat?.faultDistKm ?? null,
+          sat_target_score: site.sat?.targetScore ?? null,
+          sat_target_grade: site.sat?.targetGrade ?? null,
+          sat_salinity_risk: site.sat?.salinityRisk ?? null,
+          sat_evidence_bullets: Array.isArray(site.sat?.evidenceBullets)
+            ? site.sat.evidenceBullets
+            : [],
+          tier1_alos_lband: site.tier1?.alosLband ?? null,
+          tier1_ndvi_5yr_std: site.tier1?.ndvi5yrStd ?? null,
+          tier1_lulc_class: site.tier1?.lulcClass ?? null,
+          tier1_lulc_name: site.tier1?.lulcName ?? null,
+          tier1_modis_et_mm: site.tier1?.modisEtMm ?? null,
+          tier1_soil_sand_pct: site.tier1?.soilSandPct ?? null,
+          tier1_soil_clay_pct: site.tier1?.soilClayPct ?? null,
+          tier1_rain_mm_yr: site.tier1?.rainMmYr ?? null,
+          tier1_recharge_mm_yr: site.tier1?.rechargeMmYr ?? null,
+          tier1_recharge_m3_km2_yr: site.tier1?.rechargeM3Km2Yr ?? null,
+          tier1_recharge_500m_m3_yr: site.tier1?.recharge500mM3Yr ?? null,
+          tier1_kriging_std_m: site.tier1?.krigingStdM ?? null,
+          tier1_sustainability_ratio: site.tier1?.sustainabilityRatio ?? null,
+          tier1_sustainability_grade: site.tier1?.sustainabilityGrade ?? null,
+          tier2_mag_nt: site.tier2?.magNt ?? null,
+          tier2_mag_grad: site.tier2?.magGrad ?? null,
+          tier2_basement_depth_m: site.tier2?.basementDepthM ?? null,
+          tier2_sandstone_thick_m: site.tier2?.sandstoneThickM ?? null,
+          tier2_transmissivity_m2_day: site.tier2?.transmissivityM2Day ?? null,
+          tier2_transmissivity_m2_sec: site.tier2?.transmissivityM2Sec ?? null,
+          tier2_hydraulic_k_m_day: site.tier2?.hydraulicKMDay ?? null,
+          tier2_specific_capacity: site.tier2?.specificCapacity ?? null,
+          tier2_nearest_ves_code: site.tier2?.nearestVes?.code ?? null,
+          tier2_nearest_ves_dist_km: site.tier2?.nearestVes?.distKm ?? null,
+          tier2_deep_basin_role: site.tier2?.deepBasinRole ?? null,
+          tier2_custom_calibrated: site.tier2?.customCalibrated ?? false,
+        },
+      });
+    }
+
+    if (transect?.samples?.length >= 2) {
+      features.push({
+        type: 'Feature',
+        geometry: {
+          type: 'LineString',
+          coordinates: transect.samples.map((s) => [s.lng, s.lat]),
+        },
+        properties: {
+          feature_type: 'hydrogeological_transect',
+          total_dist_km: transect.totalDistKm,
+          sample_count: transect.samples.length,
+          start_lat: transect.latA,
+          start_lng: transect.lngA,
+          end_lat: transect.latB,
+          end_lng: transect.lngB,
+        },
+      });
+    }
+
+    return JSON.stringify(
+      {
+        type: 'FeatureCollection',
+        name: 'Somaliland_HydroIntel_Site_Export',
+        features,
+      },
+      null,
+      2
+    );
+  }
+
+  function exportBoreholesCSV(inputBoreholes) {
+    const list = Array.isArray(inputBoreholes) && inputBoreholes.length
+      ? inputBoreholes
+      : boreholes;
+
+    const headers = [
+      'code',
+      'name',
+      'region',
+      'wellfield',
+      'lat',
+      'lng',
+      'depth_m',
+      'swl_m',
+      'yield_m3_hr',
+      'yield_m3_day',
+      'ec_us_cm',
+      'tds_mg_l',
+      'aquifer',
+      'status',
+      'source',
+      'year',
+    ];
+
+    const lines = [headers.join(',')];
+    for (const item of list) {
+      const props = item?.properties ? item.properties : item || {};
+      const coords = item?.geometry?.coordinates;
+      const lat = props.lat ?? (Array.isArray(coords) ? coords[1] : '');
+      const lng = props.lng ?? (Array.isArray(coords) ? coords[0] : '');
+
+      const row = [
+        props.code,
+        props.name,
+        props.region,
+        props.wellfield,
+        lat,
+        lng,
+        props.depth_m,
+        props.swl_m,
+        props.yield_m3_hr,
+        props.yield_m3_day,
+        props.ec_us_cm,
+        props.tds_mg_l,
+        props.aquifer,
+        props.status,
+        props.source,
+        props.year,
+      ].map(escapeCsvField);
+
+      lines.push(row.join(','));
+    }
+
+    return lines.join('\r\n');
+  }
+
+  function applyCustomBoreholes(customRows) {
+    const valid = Array.isArray(customRows)
+      ? customRows.filter(
+          (r) =>
+            Number.isFinite(Number(r?.lat)) &&
+            Number.isFinite(Number(r?.lng)) &&
+            Number.isFinite(Number(r?.swl_m)) &&
+            Number.isFinite(Number(r?.yield_m3_hr)) &&
+            Number.isFinite(Number(r?.tds_mg_l))
+        )
+      : [];
+
+    customBoreholes = valid.map((r, i) => ({
+      ...r,
+      code: r.code || `FLD-${String(i + 1).padStart(2, '0')}`,
+      name: r.name || `Field Borehole ${i + 1}`,
+      lat: Number(r.lat),
+      lng: Number(r.lng),
+      swl_m: Number(r.swl_m),
+      depth_m: Number.isFinite(Number(r.depth_m)) ? Number(r.depth_m) : Number(r.swl_m) + 25,
+      yield_m3_hr: Number(r.yield_m3_hr),
+      tds_mg_l: Number(r.tds_mg_l),
+      isCustom: true,
+    }));
+
+    if (customBoreholes.length === 0) {
+      activeCalibration = null;
+      return getLiveCalibrationReport();
+    }
+
+    activeCalibration = runLiveKrigingCalibration(
+      boreholes,
+      customBoreholes,
+      gridData,
+      sampleBasePoint
+    );
+    return activeCalibration;
+  }
+
+  function clearCustomBoreholes() {
+    customBoreholes = [];
+    activeCalibration = null;
+    return getLiveCalibrationReport();
+  }
+
+  function getCustomBoreholes() {
+    return customBoreholes.map((bh) => ({ ...bh }));
+  }
+
+  function getLiveCalibrationReport() {
+    if (activeCalibration) return activeCalibration;
+    if (!baselineReportCache) {
+      baselineReportCache = runLiveKrigingCalibration(
+        boreholes,
+        [],
+        gridData,
+        sampleBasePoint
+      );
+    }
+    return baselineReportCache;
+  }
+
+  function getVesStations() {
+    return vesStations.map((st) => ({ ...st }));
+  }
+
+  function getTier2Meta() {
+    return (
+      meta.tier2 || {
+        magnetic_source: 'NOAA NCEI EMAG2v3 (2-arc-min Crustal Aeromagnetics)',
+        ves_station_count: vesStations.length,
+        pumping_test_benchmark: 'Geed Deeble T = 2.86–5.18 × 10⁻³ m²/s (247–448 m²/day)',
+      }
+    );
+  }
+
+  return {
+    inBounds,
+    samplePoint,
+    sampleTransect,
+    calculateEconomics,
+    getRegionalMetrics,
+    getExplorationTargets,
+    getSeismicContext,
+    getValidationMetrics,
+    getSwimsSummary,
+    applyCustomBoreholes,
+    clearCustomBoreholes,
+    getCustomBoreholes,
+    getLiveCalibrationReport,
+    getVesStations,
+    getTier2Meta,
+    exportSiteGeoJSON,
+    exportBoreholesCSV,
+  };
+}
