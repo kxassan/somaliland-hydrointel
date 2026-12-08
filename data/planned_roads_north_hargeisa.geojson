@@ -1,0 +1,815 @@
+{
+  "type": "FeatureCollection",
+  "name": "planned_roads_north_hargeisa",
+  "metadata": {
+    "region": "North Hargeisa, Somaliland",
+    "crs": "urn:ogc:def:crs:OGC:1.3:CRS84",
+    "bbox": [
+      43.65,
+      9.52,
+      45.1,
+      10.65
+    ],
+    "feature_count": 14,
+    "description": "Verified official, municipal, donor-funded, and community planned/under-construction road corridors north of Hargeisa."
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            44.1747,
+            9.5864
+          ],
+          [
+            44.148,
+            9.591
+          ],
+          [
+            44.1215,
+            9.5938
+          ],
+          [
+            44.1146,
+            9.5932
+          ],
+          [
+            44.091,
+            9.606
+          ],
+          [
+            44.0642,
+            9.613
+          ],
+          [
+            44.04,
+            9.612
+          ],
+          [
+            44.018,
+            9.606
+          ],
+          [
+            43.9965,
+            9.596
+          ],
+          [
+            43.984,
+            9.578
+          ]
+        ]
+      },
+      "properties": {
+        "feature_type": "planned_road",
+        "id": "nh-road-200-bypass",
+        "name": "Hargeisa Northern Bypass (Road 200) & Halleeya Bridge",
+        "somali_name": "Waddada Labada Boqol / Wareegga Waqooyiga Hargeysa",
+        "status": "Under Construction",
+        "alignment_confidence": "High — documented alignment",
+        "agency": "UK FCDO / TradeMark Africa (TMA) / Somaliland MoTRD & RDA",
+        "length_km": 22.5,
+        "haversine_km": 22.84,
+        "date_info": "May 2021 – 2023 baseline; Halleeya Bridge inspected Mar 2026",
+        "summary": "22.5 km northern freight bypass (OSM Way 1057924394) routing Berbera Corridor traffic from Halleeya Checkpoint north of Buur Naasa Hablood and northern districts to Shifo Hospital on the Tog Wajaale road; includes ongoing MoTRD/RDA Halleeya Bridge inspection and maintenance (Mar 2026).",
+        "waypoints": [
+          "Halleeya Checkpoint (9.5864°N, 44.1747°E)",
+          "Buur Naasa Hablood North (9.5938°N, 44.1215°E)",
+          "Road 200 OSM Way 1057924394 (9.5932°N, 44.1146°E)",
+          "North of Cabaaye (9.6130°N, 44.0642°E)",
+          "Biyo Shiinaha Junction (9.6120°N, 44.0400°E)",
+          "Shifo Hospital / Western Junction (9.5960°N, 43.9965°E)"
+        ],
+        "sources": [
+          "https://trademarkafrica.com/projects/hargeisa-bypass-road-construction/",
+          "https://www.gov.uk/government/news/uk-ambassador-launches-construction-of-the-hargeisa-bypass",
+          "https://somaliconstructionreview.com/blog/hargeisa-bypass-the-completed-22-5-kilometre-construction-project",
+          "https://so.somalilandnewsagency.com/blog/2026/03/25/wasiirka-gaadiidka-iyo-jidadka-oo-kormeeray-biriishka-halleeya/",
+          "https://www.youtube.com/watch?v=M4xe0PHSTfg"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            44.1094,
+            9.5603
+          ],
+          [
+            44.1006,
+            9.5622
+          ],
+          [
+            44.0768,
+            9.5623
+          ],
+          [
+            44.0696,
+            9.5729
+          ],
+          [
+            44.0625,
+            9.5767
+          ],
+          [
+            44.0575,
+            9.5775
+          ],
+          [
+            44.05,
+            9.573
+          ],
+          [
+            44.0358,
+            9.5679
+          ],
+          [
+            44.0325,
+            9.5788
+          ],
+          [
+            44.022,
+            9.5795
+          ],
+          [
+            44.0131,
+            9.5767
+          ]
+        ]
+      },
+      "properties": {
+        "feature_type": "planned_road",
+        "id": "nh-road-150-arterial",
+        "name": "Road 150 Northern Transit Arterial Upgrade",
+        "somali_name": "Waddada 150-ka (Waddada Taransidka ee 150-ka)",
+        "status": "Planned / Master Plan",
+        "alignment_confidence": "High — documented alignment",
+        "agency": "Hargeisa Municipality / World Bank SURP-II / NAGAAD / UNOPS",
+        "length_km": 13.0,
+        "haversine_km": 12.52,
+        "date_info": "Announced Sep 2024 ($19M); World Bank/UNOPS field assessment Sep–Nov 2026",
+        "summary": "13 km east-west northern urban arterial (OSM Way 285133529) crossing Ma'alin Haroun, Gacan Libaax, 26 June, and Ibrahim Koodbuur between Shiraaqle/Kaah Hotel and Buurta Kala Jeexan/Grand Hadi Hotel via New Hargeisa, Idaacadda, Xero Awr, and Jigjiga Yar.",
+        "waypoints": [
+          "Biyo Xidheenka East Edge (9.5603°N, 44.1094°E)",
+          "Shiraaqle / Kaah Hotel Area (9.5622°N, 44.1006°E)",
+          "New Hargeisa (9.5623°N, 44.0768°E)",
+          "Gacan Libaax / Daami (9.5729°N, 44.0696°E)",
+          "26 June / Idaacadda (9.5767°N, 44.0625°E)",
+          "Xawaadle (9.5775°N, 44.0575°E)",
+          "Xero Awr (9.5730°N, 44.0500°E)",
+          "Jigjiga Yar (9.5679°N, 44.0358°E)",
+          "Wadada 150 Ka OSM 285133529 (9.5788°N, 44.0325°E)",
+          "Buurta Kala Jeexan / Grand Hadi Area (9.5767°N, 44.0131°E)"
+        ],
+        "sources": [
+          "https://www.somalilandstandard.com/hargeisa-municipality-to-upgrade-road-150-highway-to-the-tune-of-usd-19m/",
+          "https://somaliconstructionreview.com/blog/hargeisas-road-150-13-km-through-four-districts",
+          "https://somaliconstructionreview.com/projects/hargeisa-road-150",
+          "https://dawanmediagroup.com/mashaariic-cusub-oo-loo-qorsheeyay-waddada-150-ka-iyo-biriishyo-cusub-oo-hargeysa-laga-hirgelinayo/",
+          "https://hadhwanaagnews.ca/articles/55162/Maayarka-Hargeysa-iyo-Wasiirka-Gaadiidka-oo-Bangiga-Adduunka-Kala-Hadlay-Dardargelinta-Mashaariicda-Waddooyinka"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            44.0606,
+            9.5631
+          ],
+          [
+            44.0667,
+            9.5611
+          ],
+          [
+            44.0768,
+            9.5623
+          ],
+          [
+            44.0696,
+            9.5729
+          ],
+          [
+            44.0625,
+            9.5767
+          ],
+          [
+            44.05,
+            9.573
+          ],
+          [
+            44.0467,
+            9.575
+          ]
+        ]
+      },
+      "properties": {
+        "feature_type": "planned_road",
+        "id": "nh-bundaweyn-nagaad-phase1",
+        "name": "Hargeisa Urban Roads & Bundaweyn ('Big Bridge') Phase 1 (NAGAAD / SURP-II)",
+        "somali_name": "Mashruuca Waddooyinka Hargeysa & Biriishka Bundaweyn",
+        "status": "Funded / Tendered",
+        "alignment_confidence": "Indicative — announced corridor",
+        "agency": "World Bank (P170922 SURP-II / NAGAAD) / UNOPS / Hargeisa-PIU",
+        "length_km": 23.0,
+        "haversine_km": 5.98,
+        "date_info": "Aug 2026 USD 20M Phase 1 design agreement (23 km paved roads + bridge; 45 km master)",
+        "summary": "USD 20M Phase 1 World Bank/UNOPS urban roads and Bundaweyn ('Big Bridge') crossing over Dooxa Hargeysa linking central Hargeisa northward into 26 June, Ibrahim Koodbuur, Gacan Libaax, and New Hargeisa. Polyline traces the primary ~6.0 km northern bridge-to-district spine of the 23 km citywide Phase 1 package.",
+        "waypoints": [
+          "Bundaweyn / Biriishka Crossing (9.5631°N, 44.0606°E)",
+          "Hargeisa Center Approach (9.5611°N, 44.0667°E)",
+          "New Hargeisa Connector (9.5623°N, 44.0768°E)",
+          "Gacan Libaax / Daami (9.5729°N, 44.0696°E)",
+          "Idaacadda / 26 June (9.5767°N, 44.0625°E)",
+          "26 June Center (9.5730°N, 44.0500°E)",
+          "Ibrahim Koodbuur (9.5750°N, 44.0467°E)"
+        ],
+        "sources": [
+          "https://somaliconstructionreview.com/projects/hargeisa-roads-and-bundaweyn-bridge",
+          "https://www.dawan.africa/news/somalia-announces-45km-road-project-in-hargeisa-backed-by-world-bank-unops",
+          "https://www.hiiraan.com/news4/2026/Aug/205917/somalia_launches_20_million_road_project_in_hargeisa_under_world_bankbacked_program.aspx",
+          "https://www.tendersgo.com/post/somalia-20m-hargeisa-road-project-world-bank-backed-3275"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            44.0226,
+            9.5457
+          ],
+          [
+            44.0247,
+            9.5603
+          ],
+          [
+            44.0414,
+            9.5601
+          ],
+          [
+            44.0569,
+            9.565
+          ]
+        ]
+      },
+      "properties": {
+        "feature_type": "planned_road",
+        "id": "nh-boqol-jire-bridge-valley",
+        "name": "Boqol Jire Bridge (Gacma Dheere) & Valley Access Roads (SURP-II AF4)",
+        "somali_name": "Biriishka Boqol Jire (Gacmo Dheere) iyo Waddooyinka Xaafadaha",
+        "status": "Funded / Tendered",
+        "alignment_confidence": "Medium — verified waypoints corridor",
+        "agency": "World Bank (P170922 SURP-II AF4) / Hargeisa-PIU / UNOPS",
+        "length_km": 5.3,
+        "haversine_km": 5.26,
+        "date_info": "May 2025 – Mar 2026 ESF/UNGM Notice 316790; UNOPS design stage Nov 2026",
+        "summary": "Flood-resilient bridge/box-culvert and valley access corridor in NW/west-central Hargeisa linking Boqol Jire across the western wadi crossing (~9.5603°N, 44.0247°E) to State House Road and Gacma Dheere.",
+        "waypoints": [
+          "Boqol Jire (9.5457°N, 44.0226°E)",
+          "Boqol Jire Bridge Crossing (9.5603°N, 44.0247°E)",
+          "State House Road (9.5601°N, 44.0414°E)",
+          "Gacma Dheere (9.5650°N, 44.0569°E)"
+        ],
+        "sources": [
+          "https://documents1.worldbank.org/curated/en/099082125090020762/pdf/P170922-4e6767b3-45aa-4474-89ea-ec6d975031c5.pdf",
+          "https://documents1.worldbank.org/curated/en/099032526102522662/pdf/P170922-8fcade43-69da-4ec9-b843-4a6c951fc13a.pdf",
+          "https://www.ungm.org/Public/Notice/316790",
+          "https://www.gallaydh.com/post/hargeisa-mayor-transition-abdikarim-mooge-world-bank-project-2026"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            44.1094,
+            9.5603
+          ],
+          [
+            44.1006,
+            9.575
+          ],
+          [
+            44.082,
+            9.588
+          ],
+          [
+            44.0642,
+            9.5842
+          ],
+          [
+            44.0467,
+            9.583
+          ],
+          [
+            44.0279,
+            9.5838
+          ],
+          [
+            44.0131,
+            9.5767
+          ],
+          [
+            44.012,
+            9.558
+          ]
+        ]
+      },
+      "properties": {
+        "feature_type": "planned_road",
+        "id": "nh-hargeisa-2040-inner-ring",
+        "name": "Hargeisa 2040 Inner-City Northern Ring Corridor",
+        "somali_name": "Qorshaha Waddada Wareegga Gudaha (Hargeysa 2040)",
+        "status": "Planned / Master Plan",
+        "alignment_confidence": "Indicative — announced corridor",
+        "agency": "UN-Habitat / Hargeisa Municipality / Ministry of Public Works / UNICEF (JPLG)",
+        "length_km": 14.2,
+        "haversine_km": 14.27,
+        "date_info": "Aug 2021 (Hargeisa Urban Visioning Week 2020–2040 Master Plan)",
+        "summary": "Planned northern arc of the Hargeisa 2040 inner-city ring road connecting eastern Biyo Xidheenka / Berbera corridor nodes around northern neighborhoods (New Hargeisa, Cabaaye, North Ibrahim Koodbuur, Gantaalaha, Buurta Kala Jeexan) inside Road 200.",
+        "waypoints": [
+          "Biyo Xidheenka East Junction (9.5603°N, 44.1094°E)",
+          "North of New Hargeisa (9.5880°N, 44.0820°E)",
+          "Cabaaye (9.5842°N, 44.0642°E)",
+          "Gantaalaha (9.5838°N, 44.0279°E)",
+          "Buurta Kala Jeexan (9.5767°N, 44.0131°E)",
+          "West Inner Ring Link (9.5580°N, 44.0120°E)"
+        ],
+        "sources": [
+          "https://unhabitat.org/sites/default/files/2021/08/hargeisa_uvw_report.pdf"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            44.04,
+            9.612
+          ],
+          [
+            44.0405,
+            9.633
+          ],
+          [
+            44.04,
+            9.6542
+          ]
+        ]
+      },
+      "properties": {
+        "feature_type": "planned_road",
+        "id": "nh-road-200-biyo-shiinaha",
+        "name": "Road 200 to Biyo Shiinaha Link",
+        "somali_name": "Waddada Labada Boqol ilaa Biyo Shiinaha",
+        "status": "Under Construction",
+        "alignment_confidence": "Medium — verified waypoints corridor",
+        "agency": "Hargeisa Municipality (Deputy Mayor Khadar)",
+        "length_km": 4.7,
+        "haversine_km": 4.69,
+        "date_info": "Announced Jul 2025; paving progressing Aug 2025",
+        "summary": "Northern suburban connector branching north from Hargeisa Bypass (Road 200) to Biyo Shiinaha water-supply district along the southern gateway toward Geed Deeble.",
+        "waypoints": [
+          "Road 200 Northern Bypass Junction (9.6120°N, 44.0400°E)",
+          "Northern Ascent Corridor (9.6330°N, 44.0405°E)",
+          "Biyo Shiinaha (9.6542°N, 44.0400°E)"
+        ],
+        "sources": [
+          "https://www.youtube.com/watch?v=ja7KGH5QEUg",
+          "https://www.youtube.com/watch?v=aTJAnkaN49Y"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            44.04,
+            9.6542
+          ],
+          [
+            44.058,
+            9.678
+          ],
+          [
+            44.072,
+            9.698
+          ],
+          [
+            44.08,
+            9.71
+          ],
+          [
+            44.088,
+            9.738
+          ],
+          [
+            44.0547,
+            9.8253
+          ],
+          [
+            44.0323,
+            9.8794
+          ]
+        ]
+      },
+      "properties": {
+        "feature_type": "planned_road",
+        "id": "nh-geed-deeble-supply-corridor",
+        "name": "Geed Deeble Water Supply & Wellfield Access Corridor",
+        "somali_name": "Jidka & Dhuumaha Biyaha Geed Deeble (Laasdhure – Geed Deeble)",
+        "status": "Under Construction",
+        "alignment_confidence": "Medium — verified waypoints corridor",
+        "agency": "Somaliland Development Fund (SDF1/SDF2) / EU / UN-Habitat / HWA",
+        "length_km": 27.7,
+        "haversine_km": 27.7,
+        "date_info": "SDF1/SDF2 multi-phase infrastructure corridor",
+        "summary": "Water pipeline and tanker/maintenance access corridor running north from Biyo Shiinaha (Chinese Reservoir) through Geed Deeble Wellfield (PW1), Laasdhure Wellfield, and Hora Haadley Wellfield.",
+        "waypoints": [
+          "Biyo Shiinaha / Chinese Reservoir (9.6542°N, 44.0400°E)",
+          "Geed Deeble PW1 (9.6980°N, 44.0720°E)",
+          "Geed Deeble Wellfield (9.7100°N, 44.0800°E)",
+          "Laasdhure Wellfield (9.7380°N, 44.0880°E)",
+          "SWALIM Valley Track (9.8253°N, 44.0547°E)",
+          "Hora Haadley Wellfield (9.8794°N, 44.0323°E)"
+        ],
+        "sources": [
+          "https://www.somalilanddevelopmentfund.org/projects/sdf1",
+          "https://www.somalilanddevelopmentfund.org/projects/sdf2",
+          "https://cheetah.org/ccf-blog/illegal-pet-trade/built-for-this-what-ten-years-of-donor-support-built-in-somaliland/"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            44.0467,
+            9.575
+          ],
+          [
+            44.05,
+            9.573
+          ],
+          [
+            44.0575,
+            9.5775
+          ],
+          [
+            44.0625,
+            9.5767
+          ]
+        ]
+      },
+      "properties": {
+        "feature_type": "planned_road",
+        "id": "nh-xero-awr-asphalt",
+        "name": "Xero Awr Asphalt Road & Stormwater Drainage Works",
+        "somali_name": "Dhismaha Waddada Xero Awr iyo Biyo-mareennada",
+        "status": "Under Construction",
+        "alignment_confidence": "Medium — verified waypoints corridor",
+        "agency": "Hargeisa Municipality & Local Community",
+        "length_km": 1.9,
+        "haversine_km": 1.94,
+        "date_info": "Aug – Nov 2025",
+        "summary": "Modern asphalt reconstruction and stormwater drainage works through Xero Awr neighborhood (Ibrahim Koodbuur district), connecting Xero Awr and Xawaadle toward the Suuqa Idaacadda corridor.",
+        "waypoints": [
+          "Ibrahim Koodbuur Center (9.5750°N, 44.0467°E)",
+          "Xero Awr (9.5730°N, 44.0500°E)",
+          "Xawaadle (9.5775°N, 44.0575°E)",
+          "Idaacadda Corridor (9.5767°N, 44.0625°E)"
+        ],
+        "sources": [
+          "https://www.youtube.com/watch?v=gl_jF5QwAoM",
+          "https://www.youtube.com/watch?v=YHLBLZJyhvU"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            44.0355,
+            9.5636
+          ],
+          [
+            44.0353,
+            9.5701
+          ],
+          [
+            44.0315,
+            9.5754
+          ],
+          [
+            44.0279,
+            9.5838
+          ]
+        ]
+      },
+      "properties": {
+        "feature_type": "planned_road",
+        "id": "nh-jigjiga-yar-goolada-sare",
+        "name": "Jigjiga Yar Upper Roundabout – Kaalinta Gaafane Road",
+        "somali_name": "Waddada Goolada Sare ee Jigjiga Yar iyo Kaalinta Gaafane",
+        "status": "Under Construction",
+        "alignment_confidence": "Medium — verified waypoints corridor",
+        "agency": "Hargeisa Municipality & Local Business/Community Partners",
+        "length_km": 2.5,
+        "haversine_km": 2.46,
+        "date_info": "Nov 2026 rehabilitation notice",
+        "summary": "Municipal and community rehabilitation along Jigjiga Yar Road (Col Bashir Baydan Road) linking Jigjiga Yar Upper Roundabout (Goolada Sare) and Kaalinta Gaafane toward Maansoor/Gantaalaha.",
+        "waypoints": [
+          "Jigjiga Yar Road South (9.5636°N, 44.0355°E)",
+          "Jigjiga Yar Upper Roundabout (9.5701°N, 44.0353°E)",
+          "Maansoor / Kaalinta Gaafane Axis (9.5754°N, 44.0315°E)",
+          "Gantaalaha Northern Link (9.5838°N, 44.0279°E)"
+        ],
+        "sources": [
+          "https://www.govserv.org/SO/Hargeisa/681168855619550/Dawladda-Hoose-ee-Caasimadda-Hargeisa",
+          "https://www.youtube.com/watch?v=nd6v0rXbuu0"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            44.038,
+            9.565
+          ],
+          [
+            44.0414,
+            9.5601
+          ],
+          [
+            44.0531,
+            9.5594
+          ],
+          [
+            44.05,
+            9.573
+          ]
+        ]
+      },
+      "properties": {
+        "feature_type": "planned_road",
+        "id": "nh-state-house-asphalt",
+        "name": "State House Neighborhood Asphalt Road",
+        "somali_name": "Waddada Xaafadda State House",
+        "status": "Under Construction",
+        "alignment_confidence": "Medium — verified waypoints corridor",
+        "agency": "Hargeisa Municipality (Mayor Eng. Abdirizak Mohamed Farah 'Wiiwaa')",
+        "length_km": 3.5,
+        "haversine_km": 3.5,
+        "date_info": "Sep 2026 ROW cleared & prepared for asphalt",
+        "summary": "Neighborhood asphalt road in State House (adjacent 26 June and Jigjiga Yar); right-of-way cleared in 4 days in Sep 2026 and prepared for asphalt paving.",
+        "waypoints": [
+          "Jigjiga Yar Border (9.5650°N, 44.0380°E)",
+          "State House / Madaxtooyada (9.5601°N, 44.0414°E)",
+          "State House East / 26 June Edge (9.5594°N, 44.0531°E)",
+          "26 June District Link (9.5730°N, 44.0500°E)"
+        ],
+        "sources": [
+          "https://hadhwanaagnews.ca/articles/54637/Xaafadda-State-House-ee-Hargeysa-oo-Laga-Hirgelinayo-Jid-Laami-ah",
+          "https://www.tiktok.com/@galaydhtv/video/7714945560238673160"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            44.0747,
+            9.5547
+          ],
+          [
+            44.0768,
+            9.5623
+          ],
+          [
+            44.089,
+            9.564
+          ],
+          [
+            44.1094,
+            9.5603
+          ]
+        ]
+      },
+      "properties": {
+        "feature_type": "planned_road",
+        "id": "nh-new-hargeisa-drainage",
+        "name": "New Hargeisa Road, Bridge & Drainage Works",
+        "somali_name": "Waddada, Biriishka & Biyo-mareennada New Hargeysa",
+        "status": "Under Construction",
+        "alignment_confidence": "Indicative — announced corridor",
+        "agency": "Hargeisa Municipality / Community Development",
+        "length_km": 4.5,
+        "haversine_km": 4.5,
+        "date_info": "Jul 2026",
+        "summary": "2026 urban road paving, small bridge/culvert, and stormwater drainage works in New Hargeisa (NE Hargeisa) linking Qudhac Dheer and New Hargeisa toward Biyo Xidheenka.",
+        "waypoints": [
+          "Qudhac Dheer North Edge (9.5547°N, 44.0747°E)",
+          "New Hargeisa Center (9.5623°N, 44.0768°E)",
+          "New Hargeisa Drainage Crossing (9.5640°N, 44.0890°E)",
+          "Biyo Xidheenka (9.5603°N, 44.1094°E)"
+        ],
+        "sources": [
+          "https://www.youtube.com/watch?v=5eZgDkpGdZk"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            44.148,
+            9.591
+          ],
+          [
+            44.185,
+            9.81
+          ],
+          [
+            44.2292,
+            10.0422
+          ],
+          [
+            44.245,
+            10.22
+          ],
+          [
+            44.2606,
+            10.42
+          ],
+          [
+            44.34,
+            10.415
+          ],
+          [
+            44.42,
+            10.3839
+          ]
+        ]
+      },
+      "properties": {
+        "feature_type": "planned_road",
+        "id": "nh-dawgacad-ceel-sheekh-bullaxaar",
+        "name": "Hargeisa – Dawgacad – Camuud – Ceel Sheekh – Bullaxaar Coastal Road",
+        "somali_name": "Waddada Dawgacad iyo Camuud (Hargeysa – Ceel Sheekh – Bullaxaar)",
+        "status": "Under Construction",
+        "alignment_confidence": "Medium — verified waypoints corridor",
+        "agency": "Dawgacad Road Construction Committee (Iska-wax-u-qabso) & Diaspora",
+        "length_km": 105.0,
+        "haversine_km": 111.22,
+        "date_info": "2014–2015 escarpment paving; Oct 2023 – 2025 phased rehabilitation",
+        "summary": "~105 km northern coastal corridor descending the Golis escarpment via the paved 4 km Dawgacad/Camuud mountain pass to Ceel Sheekh and Bullaxaar (Bulhar); outer coastal plain segments remain partially unpaved/rehabilitating.",
+        "waypoints": [
+          "North Hargeisa / Road 200 (9.5910°N, 44.1480°E)",
+          "Golis Foothills Valley (9.8100°N, 44.1850°E)",
+          "Camuud / Dawgacad Pass (10.0422°N, 44.2292°E)",
+          "Escarpment Descent Valley (10.2200°N, 44.2450°E)",
+          "Ceel Sheekh Coastal Road (10.4200°N, 44.2606°E)",
+          "Bullaxaar / Bulhar (10.3839°N, 44.4200°E)"
+        ],
+        "sources": [
+          "https://berberatoday.com/2023/10/06/guddida-hayada-dawgacad-oo-dib-udhis-ku-bilowday-wadada-dawga-cad-iyo-camuud-ee-waqooyiga-hargaysadaawo-muuqaal/",
+          "https://somalilandpost.news/dawga-cad-qurba-joog-indhahooda-ku-arkay-buuraley-loo-beddelay-jid-laami-ah-dareenka-ay-ka-celiyeen-iyo-baaq-ay-jeediyeen/",
+          "http://www.dawgacad.com/about-us",
+          "https://www.youtube.com/watch?v=RCWiPMHfjx4"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            43.9965,
+            9.596
+          ],
+          [
+            44.0038,
+            9.71
+          ],
+          [
+            44.0028,
+            9.8337
+          ],
+          [
+            43.9167,
+            9.9262
+          ],
+          [
+            43.8073,
+            9.9603
+          ],
+          [
+            43.786,
+            10.0464
+          ],
+          [
+            43.65,
+            10.212
+          ]
+        ]
+      },
+      "properties": {
+        "feature_type": "planned_road",
+        "id": "nh-hargeisa-agabar-garbodadar",
+        "name": "Hargeisa – Darasalam – Agabar – Garbodadar Corridor (Green Roads for Water)",
+        "somali_name": "Waddada Hargeysa – Daarasalaam – Agabar – Garbadadar",
+        "status": "Proposed",
+        "alignment_confidence": "Medium — verified waypoints corridor",
+        "agency": "Somaliland RDA & MoTRD / Welthungerhilfe (WHH) / MetaMeta (NDP III)",
+        "length_km": 110.0,
+        "haversine_km": 86.51,
+        "date_info": "Feb 2022 Green Roads for Water scoping; Jul 2025 ceremonial Agabar stone",
+        "summary": "110 km climate-resilient feeder corridor under NDP III linking NW Hargeisa via Darasalam, Agabar, Aada, and Ali-Haidh toward Garbodadar (polyline stops at Maroodi Jeex/Salal approach 43.6500°E; Garbodadar town center is 3.8 km further NW at 10.2377°N, 43.6268°E).",
+        "waypoints": [
+          "Hargeisa NW / Shifo Hospital (9.5960°N, 43.9965°E)",
+          "Darasalam (9.8337°N, 44.0028°E)",
+          "Agabar (9.9262°N, 43.9167°E)",
+          "Aada (9.9603°N, 43.8073°E)",
+          "Ali-Haidh (10.0464°N, 43.7860°E)",
+          "Garbodadar Approach (10.2120°N, 43.6500°E; town at 10.2377°N, 43.6268°E)"
+        ],
+        "sources": [
+          "https://roadsforwater.org/green-roads-for-water-scoping-study-in-somaliland/",
+          "https://roadsforwater.org/wp-content/uploads/2022/02/08022022_Final-Report_GR4W_Somaliland.pdf",
+          "https://www.youtube.com/watch?v=vJ3NsL85ubo",
+          "https://www.youtube.com/watch?v=qQvFJgWtOAU"
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            44.455,
+            9.812
+          ],
+          [
+            44.4506,
+            9.795
+          ],
+          [
+            44.4436,
+            9.7809
+          ]
+        ]
+      },
+      "properties": {
+        "feature_type": "planned_road",
+        "id": "nh-laas-geel-heritage-access",
+        "name": "Laas Geel Heritage Access & Site Infrastructure (off Berbera Corridor)",
+        "somali_name": "Waddada & Kaabayaasha Goobta Laasgeel",
+        "status": "Funded / Tendered",
+        "alignment_confidence": "High — documented alignment",
+        "agency": "AFD / Expertise France / Ministry of Trade & Tourism / ADFD (Berbera Corridor)",
+        "length_km": 3.7,
+        "haversine_km": 3.7,
+        "date_info": "€2M AFD/Expertise France program; Dacar-Budhuq Bridge opened Feb 2022",
+        "summary": "Heritage visitor access and pathway upgrading branching ~4–5 km south off the Hargeisa–Dacar Budhuq–Berbera highway (A1) to the Laas Geel Neolithic rock art complex.",
+        "waypoints": [
+          "Berbera Corridor (A1) Turnoff (9.8120°N, 44.4550°E)",
+          "Laas Geel Access Track (9.7950°N, 44.4506°E)",
+          "Laas Geel Rock Art Site (9.7809°N, 44.4436°E)"
+        ],
+        "sources": [
+          "https://www.afd.fr/en/countries-regions/somalia",
+          "https://www.expertisefrance.fr/en/projects/protection-and-promotion-somalilands-archaeological-heritage",
+          "https://www.somalilandstandard.com/president-opens-dacar-budhuq-valley-bridge-funded-by-uae/"
+        ]
+      }
+    }
+  ]
+}

@@ -669,6 +669,7 @@ button {
 .chip-dot-target { background: #facc15; }
 .chip-dot-swims { background: #34d399; }
 .chip-dot-ves { background: #a855f7; }
+.chip-dot-road { background: #fb923c; }
 
 .opacity-control {
     display: flex;

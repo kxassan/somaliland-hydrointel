@@ -144,10 +144,34 @@ async function fetchJson(url, label) {
 async function bootstrap() {
   const urlState = parseUrlState();
 
-  const [gridData, vectorsData] = await Promise.all([
+  const [gridData, vectorsData, roadsData] = await Promise.all([
     fetchJson('./data/hydro_grid.json', 'Hydrogeological grid'),
     fetchJson('./data/hydro_vectors.geojson', 'Hydrogeological vectors'),
+    fetchJson('./data/planned_roads_north_hargeisa.geojson', 'North Hargeisa planned roads').catch((err) => {
+      console.warn('[HydroIntel] Optional planned roads dataset unavailable:', err?.message || err);
+      return { type: 'FeatureCollection', features: [] };
+    }),
   ]);
+
+  const plannedRoadFeatures = Array.isArray(roadsData?.features)
+    ? roadsData.features
+        .filter((f) => f && f.geometry)
+        .map((f) => ({
+          ...f,
+          properties: {
+            ...(f.properties || {}),
+            feature_type: f.properties?.feature_type || 'planned_road',
+          },
+        }))
+    : [];
+
+  const mapVectorsData = {
+    ...(vectorsData || { type: 'FeatureCollection', features: [] }),
+    features: [
+      ...(Array.isArray(vectorsData?.features) ? vectorsData.features : []),
+      ...plannedRoadFeatures,
+    ],
+  };
 
   const hydroMath = createHydroMath(gridData, vectorsData);
 
@@ -161,7 +185,7 @@ async function bootstrap() {
 
   let uiController = null;
 
-  const mapEngine = createMapEngine('map', gridData, vectorsData, hydroMath, {
+  const mapEngine = createMapEngine('map', gridData, mapVectorsData, hydroMath, {
     onPointSelect(site) {
       if (site?.inBounds) {
         activeCoords = { lat: site.lat, lng: site.lng };
@@ -217,6 +241,11 @@ async function bootstrap() {
     hydroMath,
     mapEngine,
   });
+
+  const roadsChipLabel = document.querySelector('.layer-chip[data-layer="planned_roads"] span:last-child');
+  if (roadsChipLabel) {
+    roadsChipLabel.textContent = `N. Roads (${plannedRoadFeatures.length.toLocaleString('en-US')})`;
+  }
 
   // Apply initial mode, select initial site, and populate initial cross-section
   mapEngine.setMode(activeMode);

@@ -128,6 +128,40 @@ function getSwimsStatusStyle(status) {
   };
 }
 
+function getPlannedRoadStyle(status) {
+  const norm = String(status || '').trim().toLowerCase();
+  if (norm.includes('under construction') || norm.includes('funded') || norm.includes('tender')) {
+    return {
+      color: '#f97316',
+      weight: 3.4,
+      dashArray: '10 6',
+      bg: 'rgba(249, 115, 22, 0.18)',
+      border: 'rgba(249, 115, 22, 0.5)'
+    };
+  }
+  if (norm.includes('planned') || norm.includes('master plan')) {
+    return {
+      color: '#facc15',
+      weight: 3.0,
+      dashArray: '8 6',
+      bg: 'rgba(250, 204, 21, 0.16)',
+      border: 'rgba(250, 204, 21, 0.5)'
+    };
+  }
+  return {
+    color: '#38bdf8',
+    weight: 2.8,
+    dashArray: '2 6 8 6',
+    bg: 'rgba(56, 189, 248, 0.16)',
+    border: 'rgba(56, 189, 248, 0.5)'
+  };
+}
+
+function sanitizeHttpUrl(url) {
+  const raw = String(url || '').trim();
+  return /^https?:\/\//i.test(raw) ? raw : null;
+}
+
 function injectMapStyles() {
   if (typeof document === 'undefined') return;
   if (document.getElementById('hydro-map-engine-styles')) return;
@@ -592,6 +626,9 @@ export function createMapEngine(containerId, gridData, vectorsData, hydroMath, c
   const swimsPane = map.createPane('hydroSwims');
   swimsPane.style.zIndex = '435';
 
+  const plannedRoadsPane = map.createPane('hydroPlannedRoads');
+  plannedRoadsPane.style.zIndex = '445';
+
   const boreholesPane = map.createPane('hydroBoreholes');
   boreholesPane.style.zIndex = '455';
 
@@ -622,6 +659,7 @@ export function createMapEngine(containerId, gridData, vectorsData, hydroMath, c
     boreholes: true,
     swims: true,
     ves: true,
+    planned_roads: true,
     lineaments: false,
     faults: true,
     targets: true
@@ -912,6 +950,7 @@ export function createMapEngine(containerId, gridData, vectorsData, hydroMath, c
   const seismicFaultFeatures = features.filter((f) => f?.properties?.feature_type === 'seismic_fault');
   const seismicEventFeatures = features.filter((f) => f?.properties?.feature_type === 'seismic_event');
   const lineamentFeatures = features.filter((f) => f?.properties?.feature_type === 'lineament');
+  const plannedRoadFeatures = features.filter((f) => f?.properties?.feature_type === 'planned_road');
   const targetFeatures = features
     .filter((f) => f?.properties?.feature_type === 'target_zone')
     .sort((a, b) => (Number(a?.properties?.rank) || 99) - (Number(b?.properties?.rank) || 99));
@@ -1602,6 +1641,140 @@ export function createMapEngine(containerId, gridData, vectorsData, hydroMath, c
     }
   }
 
+  // North Hargeisa Planned & Proposed Road Corridors
+  const plannedRoadsLayerGroup = L.layerGroup();
+
+  function buildPlannedRoadPopupHtml(props) {
+    const name = props.name || 'North Hargeisa Planned Road';
+    const somaliName = props.somali_name || '';
+    const status = props.status || 'Planned';
+    const style = getPlannedRoadStyle(status);
+    const confidence = props.alignment_confidence || props.confidence || 'Indicative';
+    const agency = props.agency || '—';
+    const reportedKm = Number(props.length_km);
+    const haversineKm = Number(props.haversine_km);
+    let lengthText = '—';
+    if (Number.isFinite(reportedKm) && Number.isFinite(haversineKm) && Math.abs(reportedKm - haversineKm) > 3) {
+      lengthText = `${reportedKm.toFixed(1)} km (${haversineKm.toFixed(1)} km traced)`;
+    } else if (Number.isFinite(reportedKm)) {
+      lengthText = `${reportedKm.toFixed(1)} km`;
+    } else if (Number.isFinite(haversineKm)) {
+      lengthText = `${haversineKm.toFixed(1)} km`;
+    }
+    const waypoints = Array.isArray(props.waypoints) ? props.waypoints : [];
+    const waypointsHtml = waypoints.length
+      ? `<div style="margin-top:6px;"><strong>Waypoints:</strong> ${waypoints.map((w) => escapeHtml(w)).join(' → ')}</div>`
+      : '';
+    const summaryHtml = props.summary
+      ? `<div style="margin-top:6px;">${escapeHtml(props.summary)}</div>`
+      : '';
+    const validSources = (Array.isArray(props.sources) ? props.sources : [])
+      .map((u) => sanitizeHttpUrl(u))
+      .filter(Boolean);
+    const sourcesHtml = validSources.length
+      ? `<div style="margin-top:6px;"><strong>Sources:</strong><ul style="margin:4px 0 0 14px;padding:0;">${validSources
+          .map((u) => {
+            let label = u;
+            try {
+              const parsed = new URL(u);
+              label = `${parsed.hostname.replace(/^www\./, '')}${parsed.pathname.length > 1 ? parsed.pathname.slice(0, 28) + (parsed.pathname.length > 28 ? '…' : '') : ''}`;
+            } catch {
+              label = u.slice(0, 42);
+            }
+            return `<li style="margin-bottom:2px;"><a href="${escapeHtml(u)}" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:underline;word-break:break-all;">${escapeHtml(label)}</a></li>`;
+          })
+          .join('')}</ul></div>`
+      : '';
+
+    return `
+      <div class="hydro-popup-header">
+        <div>
+          <div class="hydro-popup-code" style="color:${style.color};">${escapeHtml(name)}</div>
+          ${somaliName ? `<div style="font-size:11px;color:#94a3b8;font-style:italic;">${escapeHtml(somaliName)}</div>` : ''}
+        </div>
+        <span class="hydro-popup-badge" style="background:${style.bg};color:${style.color};border:1px solid ${style.border};white-space:nowrap;">
+          ${escapeHtml(status)}
+        </span>
+      </div>
+      <div class="hydro-popup-grid">
+        <div class="hydro-popup-kv">
+          <span class="hydro-popup-k">Length</span>
+          <span class="hydro-popup-v">${escapeHtml(lengthText)}</span>
+        </div>
+        <div class="hydro-popup-kv">
+          <span class="hydro-popup-k">Alignment Confidence</span>
+          <span class="hydro-popup-v">${escapeHtml(confidence)}</span>
+        </div>
+        <div class="hydro-popup-kv" style="grid-column:1 / -1;">
+          <span class="hydro-popup-k">Agency / Sponsor</span>
+          <span class="hydro-popup-v" style="font-family:inherit;font-weight:500;">${escapeHtml(agency)}</span>
+        </div>
+      </div>
+      <div class="hydro-popup-meta">
+        ${props.date_info ? `<div><strong>Timeline:</strong> ${escapeHtml(props.date_info)}</div>` : ''}
+        ${waypointsHtml}
+        ${summaryHtml}
+        ${sourcesHtml}
+      </div>
+    `;
+  }
+
+  if (plannedRoadFeatures.length > 0) {
+    const plannedRoadsCasingLayer = L.geoJSON(
+      { type: 'FeatureCollection', features: plannedRoadFeatures },
+      {
+        pane: 'hydroPlannedRoads',
+        interactive: false,
+        style: (feature) => {
+          const style = getPlannedRoadStyle(feature?.properties?.status);
+          return {
+            color: '#0f172a',
+            weight: style.weight + 3.2,
+            opacity: 0.85,
+            lineCap: 'round',
+            lineJoin: 'round',
+            interactive: false
+          };
+        }
+      }
+    );
+
+    const plannedRoadsStrokeLayer = L.geoJSON(
+      { type: 'FeatureCollection', features: plannedRoadFeatures },
+      {
+        pane: 'hydroPlannedRoads',
+        style: (feature) => {
+          const style = getPlannedRoadStyle(feature?.properties?.status);
+          return {
+            color: style.color,
+            weight: style.weight,
+            opacity: 0.95,
+            dashArray: style.dashArray,
+            lineCap: 'round',
+            lineJoin: 'round',
+            interactive: true
+          };
+        },
+        onEachFeature: (feature, layer) => {
+          const props = feature?.properties || {};
+          const name = props.name || 'Planned Road';
+          const status = props.status || 'Planned';
+          layer.bindTooltip(
+            `${escapeHtml(name)} • ${escapeHtml(status)}`,
+            { sticky: true, className: 'hydro-bh-tooltip', direction: 'top' }
+          );
+          layer.bindPopup(buildPlannedRoadPopupHtml(props), {
+            className: 'hydro-leaflet-popup',
+            maxWidth: 360
+          });
+        }
+      }
+    );
+
+    plannedRoadsLayerGroup.addLayer(plannedRoadsCasingLayer);
+    plannedRoadsLayerGroup.addLayer(plannedRoadsStrokeLayer);
+  }
+
   // Proprietary / MoWRD Field Upload Boreholes (populated via renderCustomBoreholes)
   const customBoreholesLayerGroup = L.layerGroup();
 
@@ -1714,6 +1887,7 @@ export function createMapEngine(containerId, gridData, vectorsData, hydroMath, c
   bordersLayer.addTo(map);
   wadiLayerGroup.addTo(map);
   swimsLayerGroup.addTo(map);
+  plannedRoadsLayerGroup.addTo(map);
   boreholeLayerGroup.addTo(map);
   vesLayerGroup.addTo(map);
   faultsLayerGroup.addTo(map);
@@ -1924,6 +2098,7 @@ export function createMapEngine(containerId, gridData, vectorsData, hydroMath, c
     borders: bordersLayer,
     wadis: wadiLayerGroup,
     swims: swimsLayerGroup,
+    planned_roads: plannedRoadsLayerGroup,
     boreholes: boreholeLayerGroup,
     ves: vesLayerGroup,
     faults: faultsLayerGroup,
@@ -1947,6 +2122,11 @@ export function createMapEngine(containerId, gridData, vectorsData, hydroMath, c
     swim: 'swims',
     swims_well: 'swims',
     swims_wells: 'swims',
+    planned_roads: 'planned_roads',
+    planned_road: 'planned_roads',
+    roads: 'planned_roads',
+    road: 'planned_roads',
+    n_roads: 'planned_roads',
     boreholes: 'boreholes',
     borehole: 'boreholes',
     ves: 'ves',
