@@ -744,6 +744,20 @@ body.drawer-collapsed .hud-3d-panel {
     display: flex;
     flex-direction: column;
     gap: 4px;
+    min-width: 0;
+}
+
+.hud-3d-panel .chip-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.hud-3d-panel .layer-chip {
+    min-width: 0;
+    max-width: 100%;
 }
 
 .hud-3d-contour-row {
@@ -3182,7 +3196,7 @@ body.drawer-collapsed .leaflet-bottom.leaflet-right {
         left: max(8px, env(safe-area-inset-left, 0px));
         width: calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
         max-width: 360px;
-        max-height: calc(100dvh - var(--cmd-actual-h, 138px) - 180px);
+        max-height: calc(100dvh - var(--cmd-actual-h, 138px) - 188px);
     }
 
     body.drawer-collapsed .hud-3d-panel {
@@ -3190,7 +3204,11 @@ body.drawer-collapsed .leaflet-bottom.leaflet-right {
     }
 
     .hud-3d-body {
-        max-height: calc(100dvh - var(--cmd-actual-h, 138px) - 225px);
+        max-height: calc(100dvh - var(--cmd-actual-h, 138px) - 230px);
+    }
+
+    .hud-3d-panel .chip-group {
+        gap: 5px;
     }
 
     .mode-btn {
@@ -3474,6 +3492,7 @@ body.drawer-collapsed .leaflet-bottom.leaflet-right {
 
     .hud-3d-panel {
         max-width: calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+        max-height: calc(100dvh - var(--cmd-actual-h, 138px) - 188px);
     }
 
     body.drawer-collapsed .hud-3d-panel {
@@ -3491,7 +3510,11 @@ body.drawer-collapsed .leaflet-bottom.leaflet-right {
     .hud-3d-body {
         padding: 8px;
         gap: 7px;
-        max-height: calc(100dvh - var(--cmd-actual-h, 138px) - 210px);
+        max-height: calc(100dvh - var(--cmd-actual-h, 138px) - 230px);
+    }
+
+    .hud-3d-panel .chip-group {
+        gap: 4px;
     }
 
     .hud-3d-contour-row {

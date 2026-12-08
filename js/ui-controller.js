@@ -12,7 +12,7 @@ import {
   parseVesCSV,
   interpretVesCurve,
   simulatePumpingTest,
-} from './tier2-engine.js?v=20261208m7';
+} from './tier2-engine.js?v=20261208m8';
 
 const PRESET_TRANSECTS = {
   berbera_hawd: {
@@ -853,6 +853,16 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     viewer3d?.setTerrainOpacity?.(next / 100);
   }
 
+  function sync3dGmapsCities(enabled) {
+    if (typeof enabled !== 'boolean') return;
+    const chip = dom.layer3dChips.find((c) => c.dataset['3dLayer'] === 'gmapsCities');
+    if (chip) {
+      chip.classList.toggle('is-active', enabled);
+      chip.setAttribute('aria-pressed', String(enabled));
+    }
+    viewer3d?.setLayerVisibility?.('gmapsCities', enabled);
+  }
+
   function sync3dCam(key, immediate = false) {
     const next = VALID_3D_CAMS.has(key) ? key : 'all';
     current3dCam = next;
@@ -867,7 +877,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
   async function ensure3DViewer() {
     if (viewer3d) return viewer3d;
     if (!viewer3dPromise) {
-      viewer3dPromise = import('./elevation-3d.js?v=20261208m7')
+      viewer3dPromise = import('./elevation-3d.js?v=20261208m8')
         .then((mod) => {
           viewer3d = mod.createElevation3DViewer(dom.view3dCanvas, gridData, vectorsData, {
             onSelectPoint(lat, lng) {
@@ -945,6 +955,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     if (params.exag !== null && params.exag !== undefined) sync3dExag(params.exag);
     if (params.opacity !== null && params.opacity !== undefined) sync3dOpacity(params.opacity);
     if (params.slice !== null && params.slice !== undefined) sync3dSlice(params.slice);
+    if (typeof params.gmaps === 'boolean') sync3dGmapsCities(params.gmaps);
     if (params.cam) sync3dCam(params.cam, immediateCam);
   }
 
@@ -961,6 +972,9 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     if (!is3dActive) return;
 
     sync3dParams(params, true);
+    if (typeof params.gmaps === 'boolean') {
+      v.setLayerVisibility?.('gmapsCities', params.gmaps);
+    }
   }
 
   async function set3DMode(active) {

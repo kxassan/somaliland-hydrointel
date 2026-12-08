@@ -4,9 +4,9 @@
  * Leaflet map engine, and UI controller, and wires URL permalink state.
  */
 
-import { createHydroMath } from './hydro-math.js?v=20261208m7';
-import { createMapEngine } from './map-engine.js?v=20261208m7';
-import { createUIController } from './ui-controller.js?v=20261208m7';
+import { createHydroMath } from './hydro-math.js?v=20261208m8';
+import { createMapEngine } from './map-engine.js?v=20261208m8';
+import { createUIController } from './ui-controller.js?v=20261208m8';
 
 const DEFAULT_SITE = { lat: 9.71, lng: 44.08 }; // Geed Deeble Wellfield (Hargeisa)
 const DEFAULT_MODE = 'depth';
@@ -45,6 +45,7 @@ function parseUrlState() {
   const rawCam = getParam('cam');
   const rawSlice = parseFloat(getParam('slice'));
   const rawContours = getParam('contours');
+  const rawGmaps = getParam('gmaps');
   const rawInterval = parseInt(getParam('interval'), 10);
   const rawExag = parseFloat(getParam('exag'));
   const rawOpacity = parseFloat(getParam('opacity'));
@@ -59,6 +60,16 @@ function parseUrlState() {
   let contours = null;
   if (rawContours !== null) {
     contours = !(rawContours === '0' || rawContours === 'false');
+  }
+
+  let gmaps = null;
+  if (rawGmaps !== null) {
+    const normGmaps = String(rawGmaps).trim().toLowerCase();
+    if (normGmaps === '0' || normGmaps === 'false') {
+      gmaps = false;
+    } else if (normGmaps === '1' || normGmaps === 'true') {
+      gmaps = true;
+    }
   }
 
   let opacity = null;
@@ -76,6 +87,7 @@ function parseUrlState() {
     cam: VALID_3D_CAMS.has(rawCam) ? rawCam : null,
     slice: Number.isFinite(rawSlice) ? Math.max(0, Math.min(85, Math.round(rawSlice))) : null,
     contours,
+    gmaps,
     interval: VALID_3D_INTERVALS.has(rawInterval) ? rawInterval : null,
     exag: Number.isFinite(rawExag) ? Math.max(5, Math.min(75, Math.round(rawExag))) : null,
     opacity,
@@ -181,8 +193,8 @@ async function bootstrap() {
   const urlState = parseUrlState();
 
   const [gridData, vectorsData, roadsData] = await Promise.all([
-    fetchJson('./data/hydro_grid.json?v=20261208m7', 'Hydrogeological grid'),
-    fetchJson('./data/hydro_vectors.geojson?v=20261208m7', 'Hydrogeological vectors'),
+    fetchJson('./data/hydro_grid.json?v=20261208m8', 'Hydrogeological grid'),
+    fetchJson('./data/hydro_vectors.geojson?v=20261208m8', 'Hydrogeological vectors'),
     fetchJson('./data/planned_roads_north_hargeisa.geojson', 'North Hargeisa planned roads').catch((err) => {
       console.warn('[HydroIntel] Optional planned roads dataset unavailable:', err?.message || err);
       return { type: 'FeatureCollection', features: [] };

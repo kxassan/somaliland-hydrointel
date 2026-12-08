@@ -9,18 +9,31 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-const ASSET_VERSION = '20261208m7';
+const ASSET_VERSION = '20261208m8';
 const DEM_URL = `./data/terrain3d_dem.png?v=${ASSET_VERSION}`;
 const MASK_AO_URL = `./data/terrain3d_mask_ao.png?v=${ASSET_VERSION}`;
 const SAT_URL = `./data/terrain3d_sat.jpg?v=${ASSET_VERSION}`;
 const WATEX_URL = `./data/terrain3d_watex.png?v=${ASSET_VERSION}`;
+const GMAPS_OVERLAY_URL = `./data/terrain3d_gmaps_overlay.png?v=${ASSET_VERSION}`;
 const META_URL = `./data/terrain3d_meta.json?v=${ASSET_VERSION}`;
 
 const CAMERA_PRESETS = {
   all: { mode: 'all', label: 'Full Region' },
-  hargeisa: { lat: 9.68, lng: 44.10, dist: 24, label: 'Hargeisa / Golis' },
+  hargeisa: {
+    lat: 9.575,
+    lng: 44.07,
+    dist: 12.8,
+    offset: { x: -0.22, y: 0.82, z: 0.78 },
+    label: 'Hargeisa / Golis',
+  },
   erigavo: { lat: 10.62, lng: 47.37, dist: 24, label: 'Shimbiris / Erigavo' },
-  bosaso: { lat: 11.20, lng: 49.25, dist: 24, label: 'Bosaso / Al Miskat' },
+  bosaso: {
+    lat: 11.27,
+    lng: 49.18,
+    dist: 12.8,
+    offset: { x: -0.22, y: 0.80, z: -0.82 },
+    label: 'Bosaso / Al Miskat',
+  },
   dharoor: { lat: 10.45, lng: 49.95, dist: 26, label: 'Dharoor Rift' },
   garowe: { lat: 8.45, lng: 48.55, dist: 26, label: 'Garowe / Nugaal' },
 };
@@ -67,6 +80,51 @@ function loadImage(url) {
     img.onerror = () => reject(new Error(`Failed to load image: ${url}`));
     img.src = url;
   });
+}
+
+function loadImageWithTimeout(url, timeoutMs = 8000) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        reject(new Error(`Timed out loading image: ${url}`));
+      }
+    }, timeoutMs);
+    loadImage(url)
+      .then((img) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve(img);
+        }
+      })
+      .catch((err) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(err);
+        }
+      });
+  });
+}
+
+function lngToTileX(lng, z) {
+  return ((lng + 180) / 360) * (1 << z);
+}
+
+function latToTileY(lat, z) {
+  const latRad = (clamp(lat, -85.0511, 85.0511) * Math.PI) / 180;
+  return ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * (1 << z);
+}
+
+function tileXToLng(tx, z) {
+  return (tx / (1 << z)) * 360 - 180;
+}
+
+function tileYToLat(ty, z) {
+  const mercN = Math.PI - (2 * Math.PI * ty) / (1 << z);
+  return (180 / Math.PI) * Math.atan(Math.sinh(mercN));
 }
 
 function getOuterRings(feature) {
@@ -313,6 +371,7 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
   let contoursEnabled = true;
   let contourInterval = 100;
   let cutawaySlice = 0; // 0..85, S->N
+  let gmapsCitiesVisible = true;
   let isVisible = false;
   let rafId = null;
   let activePoint = null;
@@ -431,7 +490,7 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.maxPolarAngle = Math.PI * 0.488;
-  controls.minDistance = 7;
+  controls.minDistance = 3.2;
   controls.maxDistance = 175;
   controls.target.set(0, 0.5, 0);
   controls.touches = {
@@ -521,6 +580,20 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
     return tex;
   }
 
+  function buildFallbackGmapsOverlayTexture() {
+    const data = new Uint8Array([0, 0, 0, 0]);
+    const tex = new THREE.DataTexture(data, 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
+    tex.flipY = true;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
   function buildHydroDataTexture() {
     const data = new Uint8Array(cols * rows * 4);
     for (let i = 0; i < cols * rows; i += 1) {
@@ -547,9 +620,36 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
   let maskAoTex = buildFallbackMaskAoTexture();
   let satTex = buildFallbackSatTexture();
   let watexHiTex = buildFallbackWatexHiTexture();
+  let gmapsOverlayTex = buildFallbackGmapsOverlayTexture();
   const hydroDataTex = buildHydroDataTexture();
   let hasSatTex = 0.0;
   let hasWatexHiTex = 0.0;
+  let hasGmapsOverlay = 0.0;
+
+  const DETAIL_CANVAS_SIZE = 1024;
+  const gmapsDetailCanvas = document.createElement('canvas');
+  gmapsDetailCanvas.width = DETAIL_CANVAS_SIZE;
+  gmapsDetailCanvas.height = DETAIL_CANVAS_SIZE;
+  const gmapsDetailCtx = gmapsDetailCanvas.getContext('2d', { willReadFrequently: true });
+  gmapsDetailCtx.clearRect(0, 0, DETAIL_CANVAS_SIZE, DETAIL_CANVAS_SIZE);
+
+  const gmapsMercCanvas = document.createElement('canvas');
+  gmapsMercCanvas.width = DETAIL_CANVAS_SIZE;
+  gmapsMercCanvas.height = DETAIL_CANVAS_SIZE;
+  const gmapsMercCtx = gmapsMercCanvas.getContext('2d', { willReadFrequently: true });
+  const gmapsDetailImgData = gmapsDetailCtx.createImageData(DETAIL_CANVAS_SIZE, DETAIL_CANVAS_SIZE);
+  const gmapsLabelMask = new Uint8Array(DETAIL_CANVAS_SIZE * DETAIL_CANVAS_SIZE);
+
+  const gmapsDetailTex = new THREE.CanvasTexture(gmapsDetailCanvas);
+  gmapsDetailTex.flipY = true;
+  gmapsDetailTex.colorSpace = THREE.SRGBColorSpace;
+  gmapsDetailTex.minFilter = THREE.LinearFilter;
+  gmapsDetailTex.magFilter = THREE.LinearFilter;
+  gmapsDetailTex.generateMipmaps = false;
+  gmapsDetailTex.wrapS = THREE.ClampToEdgeWrapping;
+  gmapsDetailTex.wrapT = THREE.ClampToEdgeWrapping;
+  gmapsDetailTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  gmapsDetailTex.needsUpdate = true;
 
   // Shared uniforms referenced across terrain, ocean, subsurface sheets, borders, skirt, sliceWall
   const sharedUniforms = {
@@ -560,6 +660,12 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
     uHasSatTex: { value: hasSatTex },
     uWatexHiTex: { value: watexHiTex },
     uHasWatexHiTex: { value: hasWatexHiTex },
+    uShowGmapsCities: { value: 1.0 },
+    uGmapsOverlayTex: { value: gmapsOverlayTex },
+    uHasGmapsOverlay: { value: hasGmapsOverlay },
+    uGmapsDetailTex: { value: gmapsDetailTex },
+    uGmapsDetailBounds: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uHasGmapsDetail: { value: 0.0 },
     uHydroDataTex: { value: hydroDataTex },
     uElevScale: { value: BASE_Y_PER_M * currentExag },
     uNormalReliefScale: { value: currentExag },
@@ -788,6 +894,12 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
       uniform float uHasSatTex;
       uniform sampler2D uWatexHiTex;
       uniform float uHasWatexHiTex;
+      uniform float uShowGmapsCities;
+      uniform sampler2D uGmapsOverlayTex;
+      uniform float uHasGmapsOverlay;
+      uniform sampler2D uGmapsDetailTex;
+      uniform vec4 uGmapsDetailBounds;
+      uniform float uHasGmapsDetail;
       uniform sampler2D uHydroDataTex;
       uniform float uNormalReliefScale;
       uniform vec2 uMetersPerTexel;
@@ -971,6 +1083,33 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
             litColor = mix(litColor, vec3(0.02, 0.02, 0.03), majorLine * 0.78);
             litColor = mix(litColor, vec3(0.22, 0.78, 0.96), shoreLine * 0.45);
           }
+        }
+
+        // Google Maps city footprints, roads, town names & zoom-adaptive street structure
+        if (uShowGmapsCities > 0.5) {
+          vec4 gmCol = vec4(0.0);
+          if (uHasGmapsOverlay > 0.5) {
+            gmCol = texture2D(uGmapsOverlayTex, vUv);
+          }
+          if (uHasGmapsDetail > 0.5) {
+            vec2 dSpan = max(uGmapsDetailBounds.zw - uGmapsDetailBounds.xy, vec2(1e-5));
+            vec2 dUv = (vUv - uGmapsDetailBounds.xy) / dSpan;
+            if (dUv.x >= 0.0 && dUv.x <= 1.0 && dUv.y >= 0.0 && dUv.y <= 1.0) {
+              float edgeFeather =
+                smoothstep(0.0, 0.08, dUv.x) * smoothstep(0.0, 0.08, 1.0 - dUv.x) *
+                smoothstep(0.0, 0.08, dUv.y) * smoothstep(0.0, 0.08, 1.0 - dUv.y);
+              vec4 det = texture2D(uGmapsDetailTex, dUv);
+              det.a *= edgeFeather;
+              float dstA = gmCol.a * mix(1.0, 0.25, edgeFeather);
+              float outA = det.a + dstA * (1.0 - det.a);
+              vec3 outRgb = outA > 1e-4
+                ? (det.rgb * det.a + gmCol.rgb * dstA * (1.0 - det.a)) / outA
+                : vec3(0.0);
+              gmCol = vec4(outRgb, outA);
+            }
+          }
+          float gmAlpha = clamp(gmCol.a * 0.92, 0.0, 0.94);
+          litColor = mix(litColor, gmCol.rgb * 1.12, gmAlpha);
         }
 
         // Atmospheric aerial perspective fade
@@ -1819,11 +1958,12 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
   }
 
   (async function loadHighResAssets() {
-    const [demRes, maskRes, satRes, watexRes, metaRes] = await Promise.allSettled([
+    const [demRes, maskRes, satRes, watexRes, gmapsRes, metaRes] = await Promise.allSettled([
       loadImage(DEM_URL).catch((err) => Promise.reject(err)),
       loadImage(MASK_AO_URL).catch((err) => Promise.reject(err)),
       loadImage(SAT_URL).catch((err) => Promise.reject(err)),
       loadImage(WATEX_URL).catch((err) => Promise.reject(err)),
+      loadImage(GMAPS_OVERLAY_URL).catch((err) => Promise.reject(err)),
       fetch(META_URL).then((r) => (r.ok ? r.json() : null)).catch(() => null),
     ]);
 
@@ -1934,6 +2074,28 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
       console.warn('[Hydro3D] High-res WATEX texture load failed, using grid fallback:', watexRes.reason);
     }
 
+    if (gmapsRes.status === 'fulfilled') {
+      const gmapsImg = gmapsRes.value;
+      const prevGmapsTex = gmapsOverlayTex;
+      gmapsOverlayTex = new THREE.Texture(gmapsImg);
+      gmapsOverlayTex.flipY = true;
+      gmapsOverlayTex.colorSpace = THREE.SRGBColorSpace;
+      gmapsOverlayTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      gmapsOverlayTex.minFilter = THREE.LinearFilter;
+      gmapsOverlayTex.magFilter = THREE.LinearFilter;
+      gmapsOverlayTex.generateMipmaps = false;
+      gmapsOverlayTex.wrapS = THREE.ClampToEdgeWrapping;
+      gmapsOverlayTex.wrapT = THREE.ClampToEdgeWrapping;
+      gmapsOverlayTex.needsUpdate = true;
+
+      hasGmapsOverlay = 1.0;
+      sharedUniforms.uGmapsOverlayTex.value = gmapsOverlayTex;
+      sharedUniforms.uHasGmapsOverlay.value = 1.0;
+      prevGmapsTex.dispose();
+    } else {
+      console.warn('[Hydro3D] Google Maps national overlay load failed, continuing without national overlay:', gmapsRes.reason);
+    }
+
     rebuildPerimeterSkirtSegments();
     updateAllDynamicGeometries(true);
     assetsSettled = true;
@@ -1946,6 +2108,295 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
       }
     }
   })();
+
+  // -------------------------------------------------------------------------
+  // 12b. Live Camera-Tracked Google Maps City Street Structure (z=12 / z=13)
+  // -------------------------------------------------------------------------
+  const gmapsTileCache = new Map();
+  let gmapsDebounceTimer = null;
+  let gmapsFetchGen = 0;
+  let gmapsInFlightPromise = null;
+  let gmapsInFlightKey = null;
+  let lastDrawnGmapsKey = null;
+
+  function getCachedOrFetchGmapsTile(z, tx, ty) {
+    const key = `${z}/${tx}/${ty}`;
+    if (gmapsTileCache.has(key)) {
+      const cached = gmapsTileCache.get(key);
+      gmapsTileCache.delete(key);
+      gmapsTileCache.set(key, cached);
+      return Promise.resolve(cached);
+    }
+    const sub = (tx + ty) & 3;
+    const url = `https://mt${sub}.google.com/vt/lyrs=r&x=${tx}&y=${ty}&z=${z}`;
+    return loadImageWithTimeout(url, 8000)
+      .then((img) => {
+        if (gmapsTileCache.has(key)) {
+          gmapsTileCache.delete(key);
+        } else if (gmapsTileCache.size >= 160) {
+          const oldest = gmapsTileCache.keys().next().value;
+          if (oldest !== undefined) gmapsTileCache.delete(oldest);
+        }
+        gmapsTileCache.set(key, img);
+        return img;
+      })
+      .catch(() => null);
+  }
+
+  function renderGmapsDetailGrid(z, tx0, ty0, gridKey, tiles) {
+    gmapsMercCtx.clearRect(0, 0, DETAIL_CANVAS_SIZE, DETAIL_CANVAS_SIZE);
+    let loadedCount = 0;
+    for (const item of tiles) {
+      if (item.img) {
+        gmapsMercCtx.drawImage(item.img, item.dx * 256, item.dy * 256, 256, 256);
+        loadedCount += 1;
+      }
+    }
+    if (loadedCount === 0) {
+      return false;
+    }
+
+    const mercPixels = gmapsMercCtx.getImageData(0, 0, DETAIL_CANVAS_SIZE, DETAIL_CANVAS_SIZE).data;
+    const dst = gmapsDetailImgData.data;
+    gmapsLabelMask.fill(0);
+
+    const lngMin = tileXToLng(tx0, z);
+    const lngMax = tileXToLng(tx0 + 4, z);
+    const latMax = tileYToLat(ty0, z);
+    const latMin = tileYToLat(ty0 + 4, z);
+
+    for (let py = 0; py < DETAIL_CANVAS_SIZE; py += 1) {
+      const lat = latMax - ((py + 0.5) / DETAIL_CANVAS_SIZE) * (latMax - latMin);
+      const mercY = latToTileY(lat, z);
+      const sy = clamp(Math.round((mercY - ty0) * 256 - 0.5), 0, DETAIL_CANVAS_SIZE - 1);
+      const srcRowOff = sy * DETAIL_CANVAS_SIZE * 4;
+      const dstRowOff = py * DETAIL_CANVAS_SIZE * 4;
+      const maskRowOff = py * DETAIL_CANVAS_SIZE;
+
+      for (let px = 0; px < DETAIL_CANVAS_SIZE; px += 1) {
+        const sp = srcRowOff + px * 4;
+        const dp = dstRowOff + px * 4;
+        const srcA = mercPixels[sp + 3];
+        if (srcA < 16) {
+          dst[dp + 3] = 0;
+          continue;
+        }
+
+        const r = mercPixels[sp];
+        const g = mercPixels[sp + 1];
+        const b = mercPixels[sp + 2];
+        const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
+        const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+        const sat = maxC - minC;
+        const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+
+        // 1. Warm rural desert -> transparent
+        if (r >= 232 && g >= 225 && (r - b) >= 6 && sat <= 36) {
+          dst[dp + 3] = 0;
+        }
+        // 2. Ocean / water fill -> transparent
+        else if (b >= 210 && (b - r) >= 18 && luma >= 185) {
+          dst[dp + 3] = 0;
+        }
+        // 3. Built-up urban city/town footprint -> luminous warm-ivory city wash
+        else if (r >= 241 && g >= 241 && b >= 241 && Math.abs(r - b) <= 5) {
+          dst[dp] = 255;
+          dst[dp + 1] = 232;
+          dst[dp + 2] = 170;
+          dst[dp + 3] = 74;
+        }
+        // 4. Primary highways / arterials -> bold golden-amber
+        else if (
+          (b > r + 10 && b >= g - 4 && luma >= 100 && luma < 205) ||
+          (r > b + 35 && g > 160 && luma < 238)
+        ) {
+          dst[dp] = 255;
+          dst[dp + 1] = 204;
+          dst[dp + 2] = 77;
+          dst[dp + 3] = 248;
+        }
+        // 5. Residential & secondary street grid lines -> crisp bright ivory-white
+        else if (
+          (luma >= 202 && luma < 241 && (b - r) >= 1 && Math.abs(g - r) <= 10) ||
+          (luma >= 175 && luma < 205 && (b - r) >= 0 && (b - r) <= 10 && Math.abs(g - r) <= 10)
+        ) {
+          dst[dp] = 255;
+          dst[dp + 1] = 252;
+          dst[dp + 2] = 240;
+          dst[dp + 3] = 230;
+        }
+        // 6. Dark text labels -> bright white text (+ halo mask)
+        else if (luma < 145 && sat <= 48) {
+          dst[dp] = 255;
+          dst[dp + 1] = 255;
+          dst[dp + 2] = 255;
+          dst[dp + 3] = 250;
+          gmapsLabelMask[maskRowOff + px] = 1;
+        }
+        // 7. Saturated POI icons -> crisp alpha = 225
+        else if (sat > 48) {
+          dst[dp] = r;
+          dst[dp + 1] = g;
+          dst[dp + 2] = b;
+          dst[dp + 3] = 225;
+        } else {
+          dst[dp + 3] = 0;
+        }
+      }
+    }
+
+    // Subtle 1px dark halo around white label text for contrast over bright desert & WATEX
+    for (let py = 1; py < DETAIL_CANVAS_SIZE - 1; py += 1) {
+      const mRow = py * DETAIL_CANVAS_SIZE;
+      const dRow = py * DETAIL_CANVAS_SIZE * 4;
+      for (let px = 1; px < DETAIL_CANVAS_SIZE - 1; px += 1) {
+        const dp = dRow + px * 4;
+        if (dst[dp + 3] !== 0) continue;
+        const m = mRow + px;
+        if (
+          gmapsLabelMask[m - 1] ||
+          gmapsLabelMask[m + 1] ||
+          gmapsLabelMask[m - DETAIL_CANVAS_SIZE] ||
+          gmapsLabelMask[m + DETAIL_CANVAS_SIZE]
+        ) {
+          dst[dp] = 8;
+          dst[dp + 1] = 12;
+          dst[dp + 2] = 22;
+          dst[dp + 3] = 165;
+        }
+      }
+    }
+
+    gmapsDetailCtx.putImageData(gmapsDetailImgData, 0, 0);
+    gmapsDetailTex.needsUpdate = true;
+
+    const lngSpan = bounds.east - bounds.west || 1;
+    const latSpan = bounds.north - bounds.south || 1;
+    const uMin = (lngMin - bounds.west) / lngSpan;
+    const uMax = (lngMax - bounds.west) / lngSpan;
+    const vMin = (latMin - bounds.south) / latSpan;
+    const vMax = (latMax - bounds.south) / latSpan;
+    sharedUniforms.uGmapsDetailBounds.value.set(uMin, vMin, uMax, vMax);
+    sharedUniforms.uHasGmapsDetail.value = 1.0;
+    lastDrawnGmapsKey = gridKey;
+    return true;
+  }
+
+  function runGmapsDetailUpdate() {
+    if (isDestroyed || !gmapsCitiesVisible || !isVisible) {
+      sharedUniforms.uHasGmapsDetail.value = 0.0;
+      return;
+    }
+    const cameraDist = camera.position.distanceTo(controls.target);
+    if (cameraDist >= 36) {
+      sharedUniforms.uHasGmapsDetail.value = 0.0;
+      return;
+    }
+
+    const center = worldToLatLng(controls.target.x, controls.target.z);
+    const z = cameraDist < 20 ? 13 : 12;
+    const n = 1 << z;
+    const cxFrac = lngToTileX(center.lng, z);
+    const cyFrac = latToTileY(center.lat, z);
+    const tx0 = clamp(Math.round(cxFrac) - 2, 0, n - 4);
+    const ty0 = clamp(Math.round(cyFrac) - 2, 0, n - 4);
+    const gridKey = `${z}/${tx0}/${ty0}`;
+
+    if (gridKey === lastDrawnGmapsKey) {
+      sharedUniforms.uHasGmapsDetail.value = 1.0;
+      return;
+    }
+    if (gridKey === gmapsInFlightKey && gmapsInFlightPromise) {
+      return;
+    }
+
+    const myGen = ++gmapsFetchGen;
+    gmapsInFlightKey = gridKey;
+    const jobs = [];
+    for (let dy = 0; dy < 4; dy += 1) {
+      for (let dx = 0; dx < 4; dx += 1) {
+        const tx = tx0 + dx;
+        const ty = ty0 + dy;
+        jobs.push(
+          getCachedOrFetchGmapsTile(z, tx, ty).then((img) => ({ dx, dy, img }))
+        );
+      }
+    }
+
+    const promise = Promise.all(jobs)
+      .then((tiles) => {
+        if (myGen !== gmapsFetchGen || isDestroyed) return;
+        const currentDist = camera.position.distanceTo(controls.target);
+        if (!gmapsCitiesVisible || !isVisible || currentDist >= 36) {
+          sharedUniforms.uHasGmapsDetail.value = 0.0;
+          return;
+        }
+        const ok = renderGmapsDetailGrid(z, tx0, ty0, gridKey, tiles);
+        if (ok && isVisible) {
+          renderer.render(scene, camera);
+        }
+      })
+      .finally(() => {
+        if (myGen === gmapsFetchGen) {
+          gmapsInFlightPromise = null;
+          gmapsInFlightKey = null;
+        }
+      });
+
+    gmapsInFlightPromise = promise;
+  }
+
+  function updateGmapsDetailTiles(forceImmediate = false) {
+    if (isDestroyed) return;
+    if (!gmapsCitiesVisible || !isVisible) {
+      if (gmapsDebounceTimer !== null) {
+        clearTimeout(gmapsDebounceTimer);
+        gmapsDebounceTimer = null;
+      }
+      sharedUniforms.uHasGmapsDetail.value = 0.0;
+      return;
+    }
+    const cameraDist = camera.position.distanceTo(controls.target);
+    if (cameraDist >= 36) {
+      if (gmapsDebounceTimer !== null) {
+        clearTimeout(gmapsDebounceTimer);
+        gmapsDebounceTimer = null;
+      }
+      sharedUniforms.uHasGmapsDetail.value = 0.0;
+      return;
+    }
+    if (forceImmediate) {
+      if (gmapsDebounceTimer !== null) {
+        clearTimeout(gmapsDebounceTimer);
+        gmapsDebounceTimer = null;
+      }
+      runGmapsDetailUpdate();
+      return;
+    }
+    if (gmapsDebounceTimer !== null) {
+      clearTimeout(gmapsDebounceTimer);
+    }
+    gmapsDebounceTimer = setTimeout(() => {
+      gmapsDebounceTimer = null;
+      runGmapsDetailUpdate();
+    }, 160);
+  }
+
+  async function waitForGmapsDetail() {
+    if (isDestroyed || !gmapsCitiesVisible || !isVisible) return;
+    const cameraDist = camera.position.distanceTo(controls.target);
+    if (cameraDist >= 36) return;
+    if (gmapsDebounceTimer !== null) {
+      clearTimeout(gmapsDebounceTimer);
+      gmapsDebounceTimer = null;
+      runGmapsDetailUpdate();
+    }
+    while (gmapsInFlightPromise) {
+      const pending = gmapsInFlightPromise;
+      await pending;
+      if (gmapsInFlightPromise === pending) break;
+    }
+  }
 
   // -------------------------------------------------------------------------
   // 13. Raycasting Click & Throttled Hover
@@ -2037,13 +2488,19 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
     };
   }
 
-  function focusLatLng(lat, lng, dist = 25, immediate = false) {
+  function focusLatLng(lat, lng, dist = 25, immediate = false, offset = null) {
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
     const { x, z } = latLngToWorld(lat, lng);
     const y = elevToY(sampleHighResElevM(lat, lng));
+    const ox = offset?.x ?? -0.25;
+    const oy = offset?.y ?? 0.72;
+    const oz = offset?.z ?? 0.92;
     const target = new THREE.Vector3(x, y, z);
-    const pos = new THREE.Vector3(x - dist * 0.25, y + dist * 0.72, z + dist * 0.92);
+    const pos = new THREE.Vector3(x + dist * ox, y + dist * oy, z + dist * oz);
     applyCameraPose(target, pos, Boolean(immediate));
+    if (immediate) {
+      updateGmapsDetailTiles(true);
+    }
   }
 
   function fitAll(immediate = false) {
@@ -2052,6 +2509,9 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
       new THREE.Vector3(0, 50, 74),
       Boolean(immediate)
     );
+    if (immediate) {
+      updateGmapsDetailTiles(true);
+    }
   }
 
   function focusPreset(key, immediate = false) {
@@ -2060,8 +2520,14 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
       fitAll(immediate);
       return;
     }
-    focusLatLng(preset.lat, preset.lng, preset.dist || 24, immediate);
+    focusLatLng(preset.lat, preset.lng, preset.dist || 24, immediate, preset.offset || null);
   }
+
+  const onControlsChange = () => {
+    if (!isVisible || isDestroyed || !gmapsCitiesVisible) return;
+    updateGmapsDetailTiles(false);
+  };
+  controls.addEventListener('change', onControlsChange);
 
   function resize() {
     const w = Math.max(containerEl.clientWidth || 0, 300);
@@ -2095,7 +2561,10 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
       const eased = 1 - (1 - t) ** 3;
       controls.target.lerpVectors(cameraAnim.fromTarget, cameraAnim.toTarget, eased);
       camera.position.lerpVectors(cameraAnim.fromPos, cameraAnim.toPos, eased);
-      if (t >= 1) cameraAnim = null;
+      if (t >= 1) {
+        cameraAnim = null;
+        updateGmapsDetailTiles(true);
+      }
     }
 
     if (beaconGroup.visible) {
@@ -2137,6 +2606,7 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
     isVisible = Boolean(visible);
     if (isVisible) {
       resize();
+      updateGmapsDetailTiles(true);
       if (!rafId) {
         rafId = requestAnimationFrame(renderFrame);
       }
@@ -2199,9 +2669,24 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
       syncTerrainMaterialFlags();
     },
     setLayerVisibility(key, visible) {
+      if (key === 'gmapsCities') {
+        gmapsCitiesVisible = Boolean(visible);
+        sharedUniforms.uShowGmapsCities.value = gmapsCitiesVisible ? 1.0 : 0.0;
+        if (gmapsCitiesVisible) {
+          updateGmapsDetailTiles(true);
+        } else {
+          if (gmapsDebounceTimer !== null) {
+            clearTimeout(gmapsDebounceTimer);
+            gmapsDebounceTimer = null;
+          }
+          sharedUniforms.uHasGmapsDetail.value = 0.0;
+        }
+        return;
+      }
       const obj = layerMap[key];
       if (obj) obj.visible = Boolean(visible);
     },
+    waitForGmapsDetail,
     focusLatLng,
     focusPreset,
     fitAll,
@@ -2209,6 +2694,12 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
     destroy() {
       isDestroyed = true;
       setVisible(false);
+      if (gmapsDebounceTimer !== null) {
+        clearTimeout(gmapsDebounceTimer);
+        gmapsDebounceTimer = null;
+      }
+      gmapsTileCache.clear();
+      controls.removeEventListener('change', onControlsChange);
       resizeObserver?.disconnect();
       window.removeEventListener('resize', onWindowResize);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
@@ -2250,6 +2741,8 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
       maskAoTex.dispose();
       satTex.dispose();
       watexHiTex.dispose();
+      gmapsOverlayTex.dispose();
+      gmapsDetailTex.dispose();
       hydroDataTex.dispose();
 
       controls.dispose();
