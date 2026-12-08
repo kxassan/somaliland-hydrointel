@@ -12,7 +12,7 @@ import {
   parseVesCSV,
   interpretVesCurve,
   simulatePumpingTest,
-} from './tier2-engine.js';
+} from './tier2-engine.js?v=20261208m2';
 
 const PRESET_TRANSECTS = {
   berbera_hawd: {

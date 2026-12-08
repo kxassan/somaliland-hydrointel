@@ -4,9 +4,9 @@
  * Leaflet map engine, and UI controller, and wires URL permalink state.
  */
 
-import { createHydroMath } from './hydro-math.js';
-import { createMapEngine } from './map-engine.js';
-import { createUIController } from './ui-controller.js';
+import { createHydroMath } from './hydro-math.js?v=20261208m2';
+import { createMapEngine } from './map-engine.js?v=20261208m2';
+import { createUIController } from './ui-controller.js?v=20261208m2';
 
 const DEFAULT_SITE = { lat: 9.71, lng: 44.08 }; // Geed Deeble Wellfield (Hargeisa)
 const DEFAULT_MODE = 'depth';

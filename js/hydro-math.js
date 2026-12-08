@@ -5,7 +5,7 @@
  * Tier-2 geophysics, live Kriging field calibration, and GeoJSON/CSV exports.
  */
 
-import { runLiveKrigingCalibration, simulatePumpingTest } from './tier2-engine.js';
+import { runLiveKrigingCalibration, simulatePumpingTest } from './tier2-engine.js?v=20261208m2';
 
 const EARTH_RADIUS_KM = 6371.0088;
 
