@@ -23,7 +23,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 
     <!-- App Stylesheet -->
-    <link rel="stylesheet" href="./css/app.css?v=20261208m5">
+    <link rel="stylesheet" href="./css/app.css?v=20261208m6">
 
     <!-- Three.js ESM Import Map -->
     <script type="importmap">
@@ -67,25 +67,44 @@
                     <div class="hud-3d-group">
                         <span class="hud-card-label">Surface Drape</span>
                         <div class="pill-group" role="group" aria-label="3D surface color mode">
-                            <button type="button" class="pill-btn drape-3d-btn is-active" data-drape="elevation" aria-pressed="true">Elevation</button>
+                            <button type="button" class="pill-btn drape-3d-btn is-active" data-drape="satellite" aria-pressed="true">Satellite</button>
+                            <button type="button" class="pill-btn drape-3d-btn" data-drape="elevation" aria-pressed="false">Hypsometric</button>
                             <button type="button" class="pill-btn drape-3d-btn" data-drape="swl" aria-pressed="false">SWL Depth</button>
                             <button type="button" class="pill-btn drape-3d-btn" data-drape="yield" aria-pressed="false">Yield</button>
                             <button type="button" class="pill-btn drape-3d-btn" data-drape="watex" aria-pressed="false">WATEX</button>
                         </div>
                     </div>
+                    <div class="hud-3d-group">
+                        <span class="hud-card-label">Elevation Contours</span>
+                        <div class="hud-3d-contour-row">
+                            <button type="button" id="btn-3d-contours" class="layer-chip is-active" aria-pressed="true">
+                                <span class="chip-dot chip-dot-contour"></span><span>Elevation Contours</span>
+                            </button>
+                            <div class="pill-group hud-3d-interval-pills" role="group" aria-label="Contour interval">
+                                <button type="button" class="pill-btn contour-3d-btn" data-interval="50" aria-pressed="false">50m</button>
+                                <button type="button" class="pill-btn contour-3d-btn is-active" data-interval="100" aria-pressed="true">100m</button>
+                                <button type="button" class="pill-btn contour-3d-btn" data-interval="200" aria-pressed="false">200m</button>
+                                <button type="button" class="pill-btn contour-3d-btn" data-interval="500" aria-pressed="false">500m</button>
+                            </div>
+                        </div>
+                    </div>
                     <div class="hud-3d-sliders">
                         <label class="hud-3d-slider-row">
-                            <span>Vertical Relief <strong id="val-3d-exag" class="mono-val">45×</strong></span>
-                            <input type="range" id="slider-3d-exag" min="10" max="100" value="45" step="5">
+                            <span>Vertical Relief <strong id="val-3d-exag" class="mono-val">30×</strong></span>
+                            <input type="range" id="slider-3d-exag" min="5" max="75" value="30" step="5">
                         </label>
                         <label class="hud-3d-slider-row">
-                            <span>Terrain X-Ray <strong id="val-3d-opacity" class="mono-val">85%</strong></span>
-                            <input type="range" id="slider-3d-opacity" min="20" max="100" value="85" step="5">
+                            <span>Subsurface Cutaway <strong id="val-3d-slice" class="mono-val">Off</strong></span>
+                            <input type="range" id="slider-3d-slice" min="0" max="85" value="0" step="1">
+                        </label>
+                        <label class="hud-3d-slider-row">
+                            <span>Terrain X-Ray <strong id="val-3d-opacity" class="mono-val">Solid</strong></span>
+                            <input type="range" id="slider-3d-opacity" min="20" max="100" value="100" step="5">
                         </label>
                     </div>
                     <div class="hud-3d-group">
-                        <span class="hud-card-label">Subsurface Strata</span>
-                        <div class="chip-group" role="group" aria-label="3D subsurface layer toggles">
+                        <span class="hud-card-label">Subsurface &amp; Overlays</span>
+                        <div class="chip-group" role="group" aria-label="3D subsurface and overlay toggles">
                             <button type="button" class="layer-chip is-active" data-3d-layer="waterTable" aria-pressed="true">
                                 <span class="chip-dot" style="background:#22d3ee"></span><span>Water Table</span>
                             </button>
@@ -95,20 +114,26 @@
                             <button type="button" class="layer-chip is-active" data-3d-layer="boreholes" aria-pressed="true">
                                 <span class="chip-dot" style="background:#10b981"></span><span>Well Shafts</span>
                             </button>
+                            <button type="button" class="layer-chip is-active" data-3d-layer="borders" aria-pressed="true">
+                                <span class="chip-dot chip-dot-border"></span><span>Borders</span>
+                            </button>
                             <button type="button" class="layer-chip is-active" data-3d-layer="skirt" aria-pressed="true">
-                                <span class="chip-dot" style="background:#f59e0b"></span><span>Cutaway Block</span>
+                                <span class="chip-dot" style="background:#f59e0b"></span><span>Block Wall</span>
+                            </button>
+                            <button type="button" class="layer-chip is-active" data-3d-layer="labels" aria-pressed="true">
+                                <span class="chip-dot" style="background:#f8fafc"></span><span>Peaks &amp; Cities</span>
                             </button>
                         </div>
                     </div>
                     <div class="hud-3d-group">
                         <span class="hud-card-label">Camera</span>
                         <div class="pill-group" role="group" aria-label="3D camera presets">
-                            <button type="button" class="pill-btn cam-3d-btn is-active" data-cam3d="all">Full Region</button>
-                            <button type="button" class="pill-btn cam-3d-btn" data-cam3d="hargeisa">Hargeisa / Golis</button>
-                            <button type="button" class="pill-btn cam-3d-btn" data-cam3d="erigavo">Erigavo Peaks</button>
-                            <button type="button" class="pill-btn cam-3d-btn" data-cam3d="bosaso">Bosaso / Al Miskat</button>
-                            <button type="button" class="pill-btn cam-3d-btn" data-cam3d="dharoor">Dharoor Rift</button>
-                            <button type="button" class="pill-btn cam-3d-btn" data-cam3d="garowe">Garowe / Nugaal</button>
+                            <button type="button" class="pill-btn cam-3d-btn is-active" data-cam3d="all" aria-pressed="true">Full Region</button>
+                            <button type="button" class="pill-btn cam-3d-btn" data-cam3d="hargeisa" aria-pressed="false">Hargeisa / Golis</button>
+                            <button type="button" class="pill-btn cam-3d-btn" data-cam3d="erigavo" aria-pressed="false">Shimbiris / Erigavo</button>
+                            <button type="button" class="pill-btn cam-3d-btn" data-cam3d="bosaso" aria-pressed="false">Bosaso / Al Miskat</button>
+                            <button type="button" class="pill-btn cam-3d-btn" data-cam3d="dharoor" aria-pressed="false">Dharoor Rift</button>
+                            <button type="button" class="pill-btn cam-3d-btn" data-cam3d="garowe" aria-pressed="false">Garowe / Nugaal</button>
                         </div>
                     </div>
                     <div class="hud-3d-hint">Drag to orbit · Scroll/pinch to zoom · Tap terrain to inspect site</div>
@@ -1263,6 +1288,6 @@
         </footer>
     </section>
 
-    <script type="module" src="./js/main.js?v=20261208m5"></script>
+    <script type="module" src="./js/main.js?v=20261208m6"></script>
 </body>
 </html>

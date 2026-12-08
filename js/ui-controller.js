@@ -12,7 +12,7 @@ import {
   parseVesCSV,
   interpretVesCurve,
   simulatePumpingTest,
-} from './tier2-engine.js?v=20261208m5';
+} from './tier2-engine.js?v=20261208m6';
 
 const PRESET_TRANSECTS = {
   berbera_hawd: {
@@ -311,7 +311,13 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
   // 3D Elevation & Subsurface Depth state
   let is3dActive = false;
   let last2dMode = 'depth';
-  let current3dDrape = 'elevation';
+  let current3dDrape = 'satellite';
+  let current3dContoursEnabled = true;
+  let current3dContourInterval = 100;
+  let current3dExag = 30;
+  let current3dSlice = 0;
+  let current3dOpacity = 100;
+  let current3dCam = 'all';
   let viewer3d = null;
   let viewer3dPromise = null;
 
@@ -356,8 +362,12 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     btn3dTogglePanel: document.getElementById('btn-3d-toggle-panel'),
     btn3dExit: document.getElementById('btn-3d-exit'),
     drape3dButtons: [...document.querySelectorAll('.drape-3d-btn[data-drape]')],
+    btn3dContours: document.getElementById('btn-3d-contours'),
+    contour3dButtons: [...document.querySelectorAll('.contour-3d-btn[data-interval]')],
     slider3dExag: document.getElementById('slider-3d-exag'),
     val3dExag: document.getElementById('val-3d-exag'),
+    slider3dSlice: document.getElementById('slider-3d-slice'),
+    val3dSlice: document.getElementById('val-3d-slice'),
     slider3dOpacity: document.getElementById('slider-3d-opacity'),
     val3dOpacity: document.getElementById('val-3d-opacity'),
     layer3dChips: [...document.querySelectorAll('[data-3d-layer]')],
@@ -729,14 +739,27 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
           </div>
         </div>
       `;
-    } else if (mode === 'elevation') {
-      dom.legendTitle.textContent = '3D Terrain & Subsurface Depth';
-      dom.legendUnit.textContent = 'COP-30 (m asl) · Cyan=SWL · Violet=Basement';
+    } else if (mode === 'satellite') {
+      const contourNote = current3dContoursEnabled ? ` · ${current3dContourInterval}\u00A0m\u00A0Contours` : '';
+      dom.legendTitle.textContent = '3D Satellite & Subsurface Depth';
+      dom.legendUnit.textContent = `Esri Imagery + COP-30 DEM${contourNote}`;
       dom.legendBars.innerHTML = `
         <div>
           <div class="legend-gradient-bar" style="background: linear-gradient(90deg, #10b981 0%, #84cc16 20%, #d97706 45%, #b45309 68%, #94a3b8 85%, #f8fafc 100%);"></div>
           <div class="legend-ticks">
-            <span>0 m Coast</span><span>500 m</span><span>1,150 m</span><span>2,120 m</span>
+            <span>0\u00A0m Coast</span><span>800\u00A0m</span><span>1,600\u00A0m</span><span>2,460\u00A0m Shimbiris</span>
+          </div>
+        </div>
+      `;
+    } else if (mode === 'elevation') {
+      const contourNote = current3dContoursEnabled ? ` · ${current3dContourInterval}\u00A0m\u00A0Contours` : '';
+      dom.legendTitle.textContent = '3D Terrain & Subsurface Depth';
+      dom.legendUnit.textContent = `0\u00A0m Coast — 2,460\u00A0m Shimbiris${contourNote}`;
+      dom.legendBars.innerHTML = `
+        <div>
+          <div class="legend-gradient-bar" style="background: linear-gradient(90deg, #10b981 0%, #84cc16 20%, #d97706 45%, #b45309 68%, #94a3b8 85%, #f8fafc 100%);"></div>
+          <div class="legend-ticks">
+            <span>0\u00A0m Coast</span><span>800\u00A0m</span><span>1,600\u00A0m</span><span>2,460\u00A0m Shimbiris</span>
           </div>
         </div>
       `;
@@ -761,10 +784,90 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     chip.setAttribute('aria-pressed', String(active));
   }
 
+  const VALID_3D_DRAPES = new Set(['satellite', 'elevation', 'swl', 'yield', 'watex']);
+  const VALID_3D_CONTOUR_INTERVALS = new Set([50, 100, 200, 500]);
+  const VALID_3D_CAMS = new Set(['all', 'hargeisa', 'erigavo', 'bosaso', 'dharoor', 'garowe']);
+
+  function sync3dDrape(drape) {
+    const next = VALID_3D_DRAPES.has(drape) ? drape : 'satellite';
+    current3dDrape = next;
+    for (const b of dom.drape3dButtons) {
+      const active = b.dataset.drape === next;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-pressed', String(active));
+    }
+    viewer3d?.setSurfaceDrape?.(next);
+    if (is3dActive) renderLegend(legendModeFor3dDrape(next));
+  }
+
+  function sync3dContours(enabled) {
+    current3dContoursEnabled = Boolean(enabled);
+    if (dom.btn3dContours) {
+      dom.btn3dContours.classList.toggle('is-active', current3dContoursEnabled);
+      dom.btn3dContours.setAttribute('aria-pressed', String(current3dContoursEnabled));
+    }
+    viewer3d?.setContoursEnabled?.(current3dContoursEnabled);
+    if (is3dActive) renderLegend(legendModeFor3dDrape(current3dDrape));
+  }
+
+  function sync3dContourInterval(interval) {
+    const parsed = Number(interval);
+    const next = VALID_3D_CONTOUR_INTERVALS.has(parsed) ? parsed : 100;
+    current3dContourInterval = next;
+    for (const b of dom.contour3dButtons) {
+      const active = Number(b.dataset.interval) === next;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-pressed', String(active));
+    }
+    viewer3d?.setContourInterval?.(next);
+    if (is3dActive) renderLegend(legendModeFor3dDrape(current3dDrape));
+  }
+
+  function sync3dExag(exag) {
+    const parsed = Number(exag);
+    const next = clamp(Number.isFinite(parsed) ? Math.round(parsed) : 30, 5, 75);
+    current3dExag = next;
+    if (dom.slider3dExag) dom.slider3dExag.value = String(next);
+    if (dom.val3dExag) dom.val3dExag.textContent = `${next}×`;
+    viewer3d?.setExaggeration?.(next);
+  }
+
+  function sync3dSlice(pct) {
+    const parsed = Number(pct);
+    const next = clamp(Number.isFinite(parsed) ? Math.round(parsed) : 0, 0, 85);
+    current3dSlice = next;
+    if (dom.slider3dSlice) dom.slider3dSlice.value = String(next);
+    if (dom.val3dSlice) dom.val3dSlice.textContent = next <= 0 ? 'Off' : `${next}% S→N`;
+    viewer3d?.setCutawaySlice?.(next);
+  }
+
+  function sync3dOpacity(pct) {
+    const parsed = Number(pct);
+    const normalized = Number.isFinite(parsed)
+      ? (parsed > 0 && parsed <= 1 ? Math.round(parsed * 100) : Math.round(parsed))
+      : 100;
+    const next = clamp(normalized, 20, 100);
+    current3dOpacity = next;
+    if (dom.slider3dOpacity) dom.slider3dOpacity.value = String(next);
+    if (dom.val3dOpacity) dom.val3dOpacity.textContent = next >= 100 ? 'Solid' : `${next}%`;
+    viewer3d?.setTerrainOpacity?.(next / 100);
+  }
+
+  function sync3dCam(key, immediate = false) {
+    const next = VALID_3D_CAMS.has(key) ? key : 'all';
+    current3dCam = next;
+    for (const b of dom.cam3dButtons) {
+      const active = b.dataset.cam3d === next;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-pressed', String(active));
+    }
+    viewer3d?.focusPreset?.(next, immediate);
+  }
+
   async function ensure3DViewer() {
     if (viewer3d) return viewer3d;
     if (!viewer3dPromise) {
-      viewer3dPromise = import('./elevation-3d.js?v=20261208m5')
+      viewer3dPromise = import('./elevation-3d.js?v=20261208m6')
         .then((mod) => {
           viewer3d = mod.createElevation3DViewer(dom.view3dCanvas, gridData, vectorsData, {
             onSelectPoint(lat, lng) {
@@ -773,7 +876,34 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
                 setDrawerOpen(false);
               }
             },
+            onHoverPoint(pt) {
+              if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lng)) return;
+              const sampled = hydroMath?.samplePoint ? hydroMath.samplePoint(pt.lat, pt.lng) : null;
+              const inBounds = pt.inBounds === false ? false : Boolean(sampled?.inBounds || pt.inBounds);
+              updateHoverTelemetry({
+                lat: pt.lat,
+                lng: pt.lng,
+                inBounds,
+                outsideReason: sampled?.outsideReason || 'Outside Territory',
+                elev: Number.isFinite(pt.elevM) ? pt.elevM : sampled?.elev,
+                swl: sampled?.inBounds ? sampled.swl : null,
+                yieldDay: sampled?.inBounds ? sampled.yieldDay : null,
+              });
+            },
           });
+          window.__hydro3d = viewer3d;
+          viewer3d?.setSurfaceDrape?.(current3dDrape);
+          viewer3d?.setContoursEnabled?.(current3dContoursEnabled);
+          viewer3d?.setContourInterval?.(current3dContourInterval);
+          viewer3d?.setExaggeration?.(current3dExag);
+          viewer3d?.setCutawaySlice?.(current3dSlice);
+          viewer3d?.setTerrainOpacity?.(current3dOpacity / 100);
+          for (const chip of dom.layer3dChips) {
+            viewer3d?.setLayerVisibility?.(
+              chip.dataset['3dLayer'],
+              chip.classList.contains('is-active')
+            );
+          }
           return viewer3d;
         })
         .catch((err) => {
@@ -801,10 +931,36 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
   }
 
   function legendModeFor3dDrape(drape) {
+    if (drape === 'satellite') return 'satellite';
     if (drape === 'swl') return 'depth';
     if (drape === 'yield') return 'yield';
     if (drape === 'watex') return 'sat_targets';
     return 'elevation';
+  }
+
+  function sync3dParams(params = {}, immediateCam = false) {
+    if (params.drape) sync3dDrape(params.drape);
+    if (params.contours !== null && params.contours !== undefined) sync3dContours(params.contours);
+    if (params.interval !== null && params.interval !== undefined) sync3dContourInterval(params.interval);
+    if (params.exag !== null && params.exag !== undefined) sync3dExag(params.exag);
+    if (params.opacity !== null && params.opacity !== undefined) sync3dOpacity(params.opacity);
+    if (params.slice !== null && params.slice !== undefined) sync3dSlice(params.slice);
+    if (params.cam) sync3dCam(params.cam, immediateCam);
+  }
+
+  async function apply3DParams(params = {}) {
+    sync3dParams(params, true);
+
+    if (!is3dActive) {
+      await set3DMode(true);
+    }
+    const v = await ensure3DViewer();
+    if (!v || !is3dActive) return;
+    v.setVisible(true);
+    await v.whenReady?.();
+    if (!is3dActive) return;
+
+    sync3dParams(params, true);
   }
 
   async function set3DMode(active) {
@@ -2910,28 +3066,30 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
 
     for (const btn of dom.drape3dButtons) {
       btn.addEventListener('click', () => {
-        const drape = btn.dataset.drape || 'elevation';
-        current3dDrape = drape;
-        for (const b of dom.drape3dButtons) {
-          const active = b === btn;
-          b.classList.toggle('is-active', active);
-          b.setAttribute('aria-pressed', String(active));
-        }
-        viewer3d?.setSurfaceDrape(drape);
-        if (is3dActive) renderLegend(legendModeFor3dDrape(drape));
+        sync3dDrape(btn.dataset.drape || 'satellite');
+      });
+    }
+
+    dom.btn3dContours?.addEventListener('click', () => {
+      sync3dContours(!current3dContoursEnabled);
+    });
+
+    for (const btn of dom.contour3dButtons) {
+      btn.addEventListener('click', () => {
+        sync3dContourInterval(Number(btn.dataset.interval) || 100);
       });
     }
 
     dom.slider3dExag?.addEventListener('input', () => {
-      const val = Number(dom.slider3dExag.value) || 45;
-      if (dom.val3dExag) dom.val3dExag.textContent = `${val}×`;
-      viewer3d?.setExaggeration(val);
+      sync3dExag(Number(dom.slider3dExag.value));
+    });
+
+    dom.slider3dSlice?.addEventListener('input', () => {
+      sync3dSlice(Number(dom.slider3dSlice.value));
     });
 
     dom.slider3dOpacity?.addEventListener('input', () => {
-      const pct = Number(dom.slider3dOpacity.value) || 85;
-      if (dom.val3dOpacity) dom.val3dOpacity.textContent = `${pct}%`;
-      viewer3d?.setTerrainOpacity(pct / 100);
+      sync3dOpacity(Number(dom.slider3dOpacity.value));
     });
 
     for (const chip of dom.layer3dChips) {
@@ -2939,19 +3097,13 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
         const nextActive = !chip.classList.contains('is-active');
         chip.classList.toggle('is-active', nextActive);
         chip.setAttribute('aria-pressed', String(nextActive));
-        viewer3d?.setLayerVisibility(chip.dataset['3dLayer'], nextActive);
+        viewer3d?.setLayerVisibility?.(chip.dataset['3dLayer'], nextActive);
       });
     }
 
     for (const btn of dom.cam3dButtons) {
       btn.addEventListener('click', () => {
-        const key = btn.dataset.cam3d || 'all';
-        for (const b of dom.cam3dButtons) {
-          const active = b === btn;
-          b.classList.toggle('is-active', active);
-          b.setAttribute('aria-pressed', String(active));
-        }
-        viewer3d?.focusPreset(key);
+        sync3dCam(btn.dataset.cam3d || 'all', false);
       });
     }
 
@@ -3610,5 +3762,6 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     selectVes,
     setActiveTab,
     setModeUI,
+    apply3DParams,
   };
 }

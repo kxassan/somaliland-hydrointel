@@ -1,16 +1,24 @@
 /**
- * elevation-3d.js — Interactive 3D Terrain Elevation & Subsurface Depth Viewer
- * Built with Three.js + OrbitControls over the Copernicus GLO-30 DEM and
- * calibrated hydrogeological/geophysical horizons (SWL Water Table & Crystalline Basement).
+ * elevation-3d.js — Cinema / GIS-Studio 3D Terrain & Subsurface Depth Viewer
+ * Built with Three.js 0.170.0 + OrbitControls over high-resolution Mapzen Terrarium DEM,
+ * multi-scale horizon AO, smooth ADM1 land/bathymetry masks, Esri World Imagery,
+ * GPU anti-aliased elevation contours (fwidth), S->N geological cutaway slice wall,
+ * and calibrated hydrogeological horizons (SWL Water Table & Crystalline Basement).
  */
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
+const ASSET_VERSION = '20261208m6';
+const DEM_URL = `./data/terrain3d_dem.png?v=${ASSET_VERSION}`;
+const MASK_AO_URL = `./data/terrain3d_mask_ao.png?v=${ASSET_VERSION}`;
+const SAT_URL = `./data/terrain3d_sat.jpg?v=${ASSET_VERSION}`;
+const META_URL = `./data/terrain3d_meta.json?v=${ASSET_VERSION}`;
+
 const CAMERA_PRESETS = {
   all: { mode: 'all', label: 'Full Region' },
   hargeisa: { lat: 9.68, lng: 44.10, dist: 24, label: 'Hargeisa / Golis' },
-  erigavo: { lat: 10.62, lng: 47.37, dist: 24, label: 'Erigavo Peaks' },
+  erigavo: { lat: 10.62, lng: 47.37, dist: 24, label: 'Shimbiris / Erigavo' },
   bosaso: { lat: 11.20, lng: 49.25, dist: 24, label: 'Bosaso / Al Miskat' },
   dharoor: { lat: 10.45, lng: 49.95, dist: 26, label: 'Dharoor Rift' },
   garowe: { lat: 8.45, lng: 48.55, dist: 26, label: 'Garowe / Nugaal' },
@@ -31,101 +39,244 @@ const CITY_LABELS = [
   { name: 'Iskushuban', lat: 10.2833, lng: 50.2333 },
 ];
 
+const PEAK_SEEDS = [
+  { key: 'shimbiris', name: 'Shimbiris', lat: 10.736, lng: 47.245, searchRadiusDeg: 0.35 },
+  { key: 'almiskat', name: 'Al Miskat', lat: 11.10, lng: 49.55, searchRadiusDeg: 0.30 },
+  { key: 'golis', name: 'Golis Escarpment', lat: 9.88, lng: 44.55, searchRadiusDeg: 0.25 },
+  { key: 'karkar', name: 'Karkar Highlands', lat: 9.85, lng: 49.50, searchRadiusDeg: 0.28 },
+];
+
+const DRAPE_MODE_INDEX = {
+  satellite: 0,
+  elevation: 1,
+  swl: 2,
+  yield: 3,
+  watex: 4,
+};
+
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
 }
 
-function lerpColorStops(val, stops) {
-  if (val <= stops[0][0]) return stops[0][1];
-  for (let i = 1; i < stops.length; i += 1) {
-    const [v1, c1] = stops[i];
-    if (val <= v1) {
-      const [v0, c0] = stops[i - 1];
-      const t = clamp((val - v0) / Math.max(1e-6, v1 - v0), 0, 1);
-      return [
-        c0[0] + (c1[0] - c0[0]) * t,
-        c0[1] + (c1[1] - c0[1]) * t,
-        c0[2] + (c1[2] - c0[2]) * t,
-      ];
+function loadImage(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`Failed to load image: ${url}`));
+    img.src = url;
+  });
+}
+
+function getOuterRings(feature) {
+  const geom = feature?.geometry;
+  if (!geom) return [];
+  if (geom.type === 'Polygon' && Array.isArray(geom.coordinates?.[0])) {
+    return [geom.coordinates[0]];
+  }
+  if (geom.type === 'MultiPolygon' && Array.isArray(geom.coordinates)) {
+    return geom.coordinates
+      .map((poly) => (Array.isArray(poly?.[0]) ? poly[0] : null))
+      .filter(Boolean);
+  }
+  return [];
+}
+
+function resampleRing(ring, maxStepDeg = 0.025) {
+  if (!Array.isArray(ring) || ring.length < 2) return [];
+  const out = [];
+  for (let i = 0; i < ring.length - 1; i += 1) {
+    const a = ring[i];
+    const b = ring[i + 1];
+    if (!a || !b) continue;
+    const lngA = Number(a[0]);
+    const latA = Number(a[1]);
+    const lngB = Number(b[0]);
+    const latB = Number(b[1]);
+    if (!Number.isFinite(latA) || !Number.isFinite(lngA) || !Number.isFinite(latB) || !Number.isFinite(lngB)) {
+      continue;
+    }
+    const dist = Math.hypot(lngB - lngA, latB - latA);
+    const steps = Math.max(1, Math.ceil(dist / maxStepDeg));
+    for (let s = 0; s < steps; s += 1) {
+      const t = s / steps;
+      out.push([lngA + (lngB - lngA) * t, latA + (latB - latA) * t]);
     }
   }
-  return stops[stops.length - 1][1];
+  const last = ring[ring.length - 1];
+  if (last && Number.isFinite(Number(last[0])) && Number.isFinite(Number(last[1]))) {
+    out.push([Number(last[0]), Number(last[1])]);
+  }
+  return out;
 }
 
-function hexRgbNorm(hex) {
-  const n = parseInt(hex.replace('#', ''), 16);
-  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
-}
-
-const ELEV_STOPS = [
-  [0, hexRgbNorm('#10b981')],
-  [250, hexRgbNorm('#84cc16')],
-  [650, hexRgbNorm('#d97706')],
-  [1150, hexRgbNorm('#b45309')],
-  [1650, hexRgbNorm('#94a3b8')],
-  [2120, hexRgbNorm('#f8fafc')],
-];
-
-const SWL_STOPS = [
-  [15, hexRgbNorm('#06d6a0')],
-  [65, hexRgbNorm('#00b4d8')],
-  [105, hexRgbNorm('#f59e0b')],
-  [165, hexRgbNorm('#8b5cf6')],
-  [250, hexRgbNorm('#e11d48')],
-];
-
-const YIELD_STOPS = [
-  [30, hexRgbNorm('#991b1b')],
-  [90, hexRgbNorm('#ea580c')],
-  [250, hexRgbNorm('#eab308')],
-  [600, hexRgbNorm('#06b6d4')],
-  [1400, hexRgbNorm('#34d399')],
-];
-
-const WATEX_STOPS = [
-  [20, hexRgbNorm('#1e293b')],
-  [48, hexRgbNorm('#f59e0b')],
-  [64, hexRgbNorm('#06b6d4')],
-  [78, hexRgbNorm('#10b981')],
-  [94, hexRgbNorm('#fde047')],
-];
-
-function createLabelSprite(text) {
+function createBadgeSprite(titleText, subtitleText, isPeak = false) {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 64;
+  canvas.width = 512;
+  canvas.height = 128;
   const ctx = canvas.getContext('2d');
-  ctx.font = '600 24px Inter, system-ui, sans-serif';
-  const metrics = ctx.measureText(text);
-  const pillW = Math.min(244, Math.ceil(metrics.width + 26));
-  const pillX = (canvas.width - pillW) / 2;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  ctx.fillStyle = 'rgba(7, 12, 24, 0.78)';
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
-  ctx.lineWidth = 2;
+  const fullText = subtitleText ? `${titleText} · ${subtitleText}` : titleText;
+  ctx.font = isPeak
+    ? '700 28px "Inter", system-ui, sans-serif'
+    : '600 26px "Inter", system-ui, sans-serif';
+  const textWidth = ctx.measureText(fullText).width;
+  const iconPad = isPeak ? 32 : 18;
+  const pillW = clamp(Math.ceil(textWidth + 52 + iconPad), 170, 488);
+  const pillH = 58;
+  const pillX = (canvas.width - pillW) / 2;
+  const pillY = (canvas.height - pillH) / 2;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(2, 6, 23, 0.72)';
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 4;
+  ctx.fillStyle = isPeak ? 'rgba(20, 15, 7, 0.88)' : 'rgba(7, 13, 27, 0.84)';
   ctx.beginPath();
-  ctx.roundRect(pillX, 14, pillW, 36, 10);
+  ctx.roundRect(pillX, pillY, pillW, pillH, 16);
   ctx.fill();
+  ctx.restore();
+
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = isPeak ? 'rgba(251, 191, 36, 0.85)' : 'rgba(56, 189, 248, 0.65)';
+  ctx.beginPath();
+  ctx.roundRect(pillX, pillY, pillW, pillH, 16);
   ctx.stroke();
 
-  ctx.fillStyle = '#f8fafc';
+  if (isPeak) {
+    const triX = pillX + 24;
+    const triY = canvas.height / 2;
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.moveTo(triX, triY - 10);
+    ctx.lineTo(triX + 10, triY + 8);
+    ctx.lineTo(triX - 10, triY + 8);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(pillX + 20, canvas.height / 2, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const textCenterX = pillX + iconPad + (pillW - iconPad) / 2;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, canvas.width / 2, 32);
+  ctx.fillStyle = isPeak ? '#fef3c7' : '#f8fafc';
+  ctx.fillText(fullText, textCenterX, canvas.height / 2 + 1);
 
   const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
   tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+
   const mat = new THREE.SpriteMaterial({
     map: tex,
     transparent: true,
-    depthTest: false,
+    depthTest: true,
     depthWrite: false,
   });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(7.2, 1.8, 1);
+  sprite.scale.set(isPeak ? 9.6 : 8.4, isPeak ? 2.4 : 2.1, 1);
   sprite.renderOrder = 20;
-  return sprite;
+  return { sprite, tex, mat, canvas, ctx };
 }
+
+function redrawBadgeSprite(item, titleText, subtitleText, isPeak) {
+  const { canvas, ctx, tex } = item;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const fullText = subtitleText ? `${titleText} · ${subtitleText}` : titleText;
+  ctx.font = isPeak
+    ? '700 28px "Inter", system-ui, sans-serif'
+    : '600 26px "Inter", system-ui, sans-serif';
+  const textWidth = ctx.measureText(fullText).width;
+  const iconPad = isPeak ? 32 : 18;
+  const pillW = clamp(Math.ceil(textWidth + 52 + iconPad), 170, 488);
+  const pillH = 58;
+  const pillX = (canvas.width - pillW) / 2;
+  const pillY = (canvas.height - pillH) / 2;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(2, 6, 23, 0.72)';
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 4;
+  ctx.fillStyle = isPeak ? 'rgba(20, 15, 7, 0.88)' : 'rgba(7, 13, 27, 0.84)';
+  ctx.beginPath();
+  ctx.roundRect(pillX, pillY, pillW, pillH, 16);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = isPeak ? 'rgba(251, 191, 36, 0.85)' : 'rgba(56, 189, 248, 0.65)';
+  ctx.beginPath();
+  ctx.roundRect(pillX, pillY, pillW, pillH, 16);
+  ctx.stroke();
+
+  if (isPeak) {
+    const triX = pillX + 24;
+    const triY = canvas.height / 2;
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.moveTo(triX, triY - 10);
+    ctx.lineTo(triX + 10, triY + 8);
+    ctx.lineTo(triX - 10, triY + 8);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(pillX + 20, canvas.height / 2, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const textCenterX = pillX + iconPad + (pillW - iconPad) / 2;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = isPeak ? '#fef3c7' : '#f8fafc';
+  ctx.fillText(fullText, textCenterX, canvas.height / 2 + 1);
+  tex.needsUpdate = true;
+}
+
+// Common GLSL snippet for 4-tap manual bilinear Terrarium decode & ACES tone mapping
+const GLSL_COMMON_DEM = /* glsl */ `
+  uniform sampler2D uDemTex;
+  uniform vec2 uDemSize;
+
+  float decodeTerrarium(vec3 c) {
+    return (c.r * 65280.0 + c.g * 255.0 + c.b * (255.0 / 256.0)) - 32768.0;
+  }
+
+  float sampleElevM(vec2 uv) {
+    vec2 texel = 1.0 / uDemSize;
+    vec2 fuv = clamp(uv, vec2(0.0), vec2(1.0)) * uDemSize - 0.5;
+    vec2 i0 = floor(fuv);
+    vec2 f = fract(fuv);
+    vec2 uv00 = clamp((i0 + 0.5) * texel, 0.5 * texel, 1.0 - 0.5 * texel);
+    vec2 uv10 = clamp(uv00 + vec2(texel.x, 0.0), 0.5 * texel, 1.0 - 0.5 * texel);
+    vec2 uv01 = clamp(uv00 + vec2(0.0, texel.y), 0.5 * texel, 1.0 - 0.5 * texel);
+    vec2 uv11 = clamp(uv00 + texel, 0.5 * texel, 1.0 - 0.5 * texel);
+
+    float e00 = decodeTerrarium(texture2D(uDemTex, uv00).rgb);
+    float e10 = decodeTerrarium(texture2D(uDemTex, uv10).rgb);
+    float e01 = decodeTerrarium(texture2D(uDemTex, uv01).rgb);
+    float e11 = decodeTerrarium(texture2D(uDemTex, uv11).rgb);
+
+    return mix(mix(e00, e10, f.x), mix(e01, e11, f.x), f.y);
+  }
+`;
+
+const GLSL_ACES_SRGB = /* glsl */ `
+  vec3 acesFilm(vec3 x) {
+    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+  }
+  vec3 linearToSrgb(vec3 c) {
+    return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
+  }
+`;
 
 /**
  * Create the WebGL 3D Elevation & Subsurface Depth Viewer.
@@ -140,12 +291,12 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
   const rows = Number(meta.rows) || 216;
   const cols = Number(meta.cols) || 248;
   const grids = gridData?.grids || {};
-  const mask = grids.mask || [];
-  const elev = grids.elev || [];
-  const swl = grids.swl || [];
-  const basementDepth = grids.basement_depth_m || [];
-  const yieldDay = grids.yield_day || [];
-  const watexScore = grids.sat_target_score || [];
+  const maskGrid = grids.mask || [];
+  const elevGrid = grids.elev || [];
+  const swlGrid = grids.swl || [];
+  const basementGrid = grids.basement_depth_m || [];
+  const yieldGrid = grids.yield_day || [];
+  const watexGrid = grids.sat_target_score || [];
 
   const midLat = 0.5 * (bounds.south + bounds.north);
   const spanXKm = (bounds.east - bounds.west) * 111.32 * Math.cos((midLat * Math.PI) / 180);
@@ -154,67 +305,102 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
   const WORLD_D = WORLD_W * (spanZKm / Math.max(1, spanXKm));
   const BASE_Y_PER_M = WORLD_W / (Math.max(1, spanXKm) * 1000);
 
-  let currentExag = 45;
-  let currentDrape = 'elevation';
-  let currentOpacity = 0.85;
+  // State defaults matching contract
+  let currentDrape = 'satellite';
+  let currentExag = 30;
+  let currentOpacity = 1.0;
+  let contoursEnabled = true;
+  let contourInterval = 100;
+  let cutawaySlice = 0; // 0..85, S->N
   let isVisible = false;
   let rafId = null;
   let activePoint = null;
   let cameraAnim = null;
+  let isDestroyed = false;
+
+  // High-res CPU elevation & mask buffers (populated once assets load)
+  let demW = cols;
+  let demH = rows;
+  let highResElevM = null;
+  let highResMask = null;
+  let metaData = null;
+
+  let assetsSettled = false;
+  let readyResolved = false;
+  let resolveReady = null;
+  const readyPromise = new Promise((resolve) => {
+    resolveReady = resolve;
+  });
 
   function elevToY(meters, exag = currentExag) {
     return meters * BASE_Y_PER_M * exag;
   }
 
+  function computeClipZ(pct = cutawaySlice) {
+    return (0.5 - clamp(pct, 0, 85) / 100.0) * WORLD_D;
+  }
+
   function latLngToWorld(lat, lng) {
     const u = clamp((lng - bounds.west) / (bounds.east - bounds.west || 1), 0, 1);
-    const v = clamp((bounds.north - lat) / (bounds.north - bounds.south || 1), 0, 1);
+    const vFromNorth = clamp((bounds.north - lat) / (bounds.north - bounds.south || 1), 0, 1);
     return {
       x: (u - 0.5) * WORLD_W,
-      z: (v - 0.5) * WORLD_D,
+      z: (vFromNorth - 0.5) * WORLD_D,
     };
   }
 
   function worldToLatLng(x, z) {
     const u = clamp(x / WORLD_W + 0.5, 0, 1);
-    const v = clamp(z / WORLD_D + 0.5, 0, 1);
+    const vFromNorth = clamp(z / WORLD_D + 0.5, 0, 1);
     return {
-      lat: bounds.north - v * (bounds.north - bounds.south),
+      lat: bounds.north - vFromNorth * (bounds.north - bounds.south),
       lng: bounds.west + u * (bounds.east - bounds.west),
     };
   }
 
-  function sampleGridBilinear(arr, lat, lng) {
-    const rf = clamp(((bounds.north - lat) / (bounds.north - bounds.south || 1)) * (rows - 1), 0, rows - 1);
-    const cf = clamp(((lng - bounds.west) / (bounds.east - bounds.west || 1)) * (cols - 1), 0, cols - 1);
-    const r0 = Math.min(Math.floor(rf), rows - 2);
-    const c0 = Math.min(Math.floor(cf), cols - 2);
+  function sampleGridBilinear(arr, lat, lng, arrRows = rows, arrCols = cols) {
+    const rf = clamp(((bounds.north - lat) / (bounds.north - bounds.south || 1)) * (arrRows - 1), 0, arrRows - 1);
+    const cf = clamp(((lng - bounds.west) / (bounds.east - bounds.west || 1)) * (arrCols - 1), 0, arrCols - 1);
+    const r0 = Math.min(Math.floor(rf), arrRows - 2);
+    const c0 = Math.min(Math.floor(cf), arrCols - 2);
     const dr = rf - r0;
     const dc = cf - c0;
-    const v00 = arr[r0 * cols + c0] ?? 0;
-    const v01 = arr[r0 * cols + (c0 + 1)] ?? v00;
-    const v10 = arr[(r0 + 1) * cols + c0] ?? v00;
-    const v11 = arr[(r0 + 1) * cols + (c0 + 1)] ?? v00;
+    const v00 = arr[r0 * arrCols + c0] ?? 0;
+    const v01 = arr[r0 * arrCols + (c0 + 1)] ?? v00;
+    const v10 = arr[(r0 + 1) * arrCols + c0] ?? v00;
+    const v11 = arr[(r0 + 1) * arrCols + (c0 + 1)] ?? v00;
     return (v00 * (1 - dc) + v01 * dc) * (1 - dr) + (v10 * (1 - dc) + v11 * dc) * dr;
   }
 
-  function sampleElevM(lat, lng) {
-    return sampleGridBilinear(elev, lat, lng);
+  function sampleHighResElevM(lat, lng) {
+    if (highResElevM && demW > 1 && demH > 1) {
+      return sampleGridBilinear(highResElevM, lat, lng, demH, demW);
+    }
+    return sampleGridBilinear(elevGrid, lat, lng, rows, cols);
+  }
+
+  function sampleHighResMask(lat, lng) {
+    if (highResMask && demW > 1 && demH > 1) {
+      return sampleGridBilinear(highResMask, lat, lng, demH, demW);
+    }
+    return sampleGridBilinear(maskGrid, lat, lng, rows, cols) * 255;
   }
 
   // -------------------------------------------------------------------------
-  // Scene, Camera, Renderer, Lighting & Sea-Level Context
+  // Scene, Camera, Renderer & OrbitControls
   // -------------------------------------------------------------------------
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x060b16);
-  scene.fog = new THREE.FogExp2(0x060b16, 0.0024);
+  scene.background = new THREE.Color(0x060c1a);
 
   const width = Math.max(containerEl.clientWidth || 800, 320);
   const height = Math.max(containerEl.clientHeight || 600, 240);
-  const camera = new THREE.PerspectiveCamera(42, width / height, 0.2, 600);
-  camera.position.set(0, 52, 74);
+  const camera = new THREE.PerspectiveCamera(42, width / height, 0.2, 650);
+  camera.position.set(0, 50, 74);
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    powerPreference: 'high-performance',
+  });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(width, height);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -225,251 +411,1046 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.maxPolarAngle = Math.PI * 0.488;
-  controls.minDistance = 8;
+  controls.minDistance = 7;
   controls.maxDistance = 175;
-  controls.target.set(0, 0, 0);
+  controls.target.set(0, 0.5, 0);
   controls.touches = {
     ONE: THREE.TOUCH.ROTATE,
     TWO: THREE.TOUCH.DOLLY_PAN,
   };
 
-  scene.add(new THREE.HemisphereLight(0x93c5fd, 0x0f172a, 0.78));
-  const sunLight = new THREE.DirectionalLight(0xfff7ed, 1.55);
-  sunLight.position.set(-55, 75, -35);
-  scene.add(sunLight);
-
-  const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
-  rimLight.position.set(60, 25, 55);
-  scene.add(rimLight);
-
-  // Sea-level translucent ocean plane + faint reference grid
-  const seaPlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(WORLD_W * 1.45, WORLD_D * 1.45),
-    new THREE.MeshBasicMaterial({
-      color: 0x071d36,
-      transparent: true,
-      opacity: 0.52,
-      depthWrite: false,
-    })
-  );
-  seaPlane.rotation.x = -Math.PI / 2;
-  seaPlane.position.y = 0;
-  scene.add(seaPlane);
-
-  const gridHelper = new THREE.GridHelper(Math.max(WORLD_W, WORLD_D) * 1.25, 24, 0x1e3a5f, 0x0f2038);
-  gridHelper.position.y = -0.02;
-  scene.add(gridHelper);
-
   // -------------------------------------------------------------------------
-  // Build Masked Indices & Grids Helpers
+  // Fallback Textures & Hydro Data Texture
   // -------------------------------------------------------------------------
-  const maskedQuadIndices = [];
-  for (let r = 0; r < rows - 1; r += 1) {
-    for (let c = 0; c < cols - 1; c += 1) {
-      const i00 = r * cols + c;
-      const i01 = i00 + 1;
-      const i10 = (r + 1) * cols + c;
-      const i11 = i10 + 1;
-      if (mask[i00] === 1 && mask[i01] === 1 && mask[i10] === 1 && mask[i11] === 1) {
-        maskedQuadIndices.push(i00, i10, i01, i01, i10, i11);
-      }
-    }
-  }
-
-  function buildSurfacePositions(heightMetersFn, exag) {
-    const pos = new Float32Array(rows * cols * 3);
+  function buildFallbackDemTexture() {
+    const data = new Uint8Array(cols * rows * 4);
     for (let r = 0; r < rows; r += 1) {
-      const v = r / (rows - 1);
-      const z = (v - 0.5) * WORLD_D;
       for (let c = 0; c < cols; c += 1) {
-        const u = c / (cols - 1);
-        const x = (u - 0.5) * WORLD_W;
         const i = r * cols + c;
-        const ptr = i * 3;
-        pos[ptr] = x;
-        pos[ptr + 1] = elevToY(heightMetersFn(i), exag);
-        pos[ptr + 2] = z;
+        const val = clamp((elevGrid[i] || 0) + 32768.0, 0, 65535.996);
+        const R = Math.floor(val / 256);
+        const G = Math.floor(val) % 256;
+        const B = Math.floor((val - Math.floor(val)) * 256);
+        const p = i * 4;
+        data[p] = R;
+        data[p + 1] = G;
+        data[p + 2] = B;
+        data[p + 3] = 255;
       }
     }
-    return pos;
+    const tex = new THREE.DataTexture(data, cols, rows, THREE.RGBAFormat, THREE.UnsignedByteType);
+    tex.flipY = true;
+    tex.colorSpace = THREE.NoColorSpace;
+    tex.minFilter = THREE.NearestFilter;
+    tex.magFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.needsUpdate = true;
+    return tex;
   }
 
-  // A. Masked 3D Terrain Mesh
-  const terrainGeo = new THREE.BufferGeometry();
-  terrainGeo.setIndex(maskedQuadIndices);
-  terrainGeo.setAttribute('position', new THREE.BufferAttribute(buildSurfacePositions((i) => elev[i] || 0, currentExag), 3));
-  terrainGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(rows * cols * 3), 3));
-  terrainGeo.computeVertexNormals();
+  function buildFallbackMaskAoTexture() {
+    const data = new Uint8Array(cols * rows * 4);
+    for (let r = 0; r < rows; r += 1) {
+      for (let c = 0; c < cols; c += 1) {
+        const i = r * cols + c;
+        const m = maskGrid[i] === 1 ? 255 : 0;
+        const p = i * 4;
+        data[p] = m;
+        data[p + 1] = 215; // neutral AO
+        data[p + 2] = m > 0 ? 255 : 40;
+        data[p + 3] = 255;
+      }
+    }
+    const tex = new THREE.DataTexture(data, cols, rows, THREE.RGBAFormat, THREE.UnsignedByteType);
+    tex.flipY = true;
+    tex.colorSpace = THREE.NoColorSpace;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.needsUpdate = true;
+    return tex;
+  }
 
-  const terrainMat = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.82,
-    metalness: 0.05,
+  function buildFallbackSatTexture() {
+    const data = new Uint8Array([
+      138, 120, 96, 255, 138, 120, 96, 255,
+      138, 120, 96, 255, 138, 120, 96, 255,
+    ]);
+    const tex = new THREE.DataTexture(data, 2, 2, THREE.RGBAFormat, THREE.UnsignedByteType);
+    tex.flipY = true;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function buildHydroDataTexture() {
+    const data = new Uint8Array(cols * rows * 4);
+    for (let i = 0; i < cols * rows; i += 1) {
+      const p = i * 4;
+      data[p] = Math.round(clamp((swlGrid[i] || 0) / 320.0, 0, 1) * 255);
+      data[p + 1] = Math.round(clamp((yieldGrid[i] || 0) / 1800.0, 0, 1) * 255);
+      data[p + 2] = Math.round(clamp((watexGrid[i] || 0) / 100.0, 0, 1) * 255);
+      data[p + 3] = Math.round(clamp((basementGrid[i] || 0) / 3000.0, 0, 1) * 255);
+    }
+    const tex = new THREE.DataTexture(data, cols, rows, THREE.RGBAFormat, THREE.UnsignedByteType);
+    tex.flipY = true;
+    tex.premultiplyAlpha = false;
+    tex.colorSpace = THREE.NoColorSpace;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  let demTex = buildFallbackDemTexture();
+  let maskAoTex = buildFallbackMaskAoTexture();
+  let satTex = buildFallbackSatTexture();
+  const hydroDataTex = buildHydroDataTexture();
+  let hasSatTex = 0.0;
+
+  // Shared uniforms referenced across terrain, ocean, subsurface sheets, borders, skirt, sliceWall
+  const sharedUniforms = {
+    uDemTex: { value: demTex },
+    uDemSize: { value: new THREE.Vector2(cols, rows) },
+    uMaskAoTex: { value: maskAoTex },
+    uSatTex: { value: satTex },
+    uHasSatTex: { value: hasSatTex },
+    uHydroDataTex: { value: hydroDataTex },
+    uElevScale: { value: BASE_Y_PER_M * currentExag },
+    uNormalReliefScale: { value: currentExag },
+    uMetersPerTexel: { value: new THREE.Vector2((spanXKm * 1000) / cols, (spanZKm * 1000) / rows) },
+    uDrapeMode: { value: DRAPE_MODE_INDEX[currentDrape] },
+    uOpacity: { value: currentOpacity },
+    uContoursEnabled: { value: contoursEnabled ? 1.0 : 0.0 },
+    uContourInterval: { value: contourInterval },
+    uClipEnabled: { value: 0.0 },
+    uClipZ: { value: computeClipZ(0) },
+    uTime: { value: 0.0 },
+    uSunDir: { value: new THREE.Vector3(-0.62, 0.52, -0.58).normalize() },
+    uWorldSize: { value: new THREE.Vector2(WORLD_W, WORLD_D) },
+    uBounds: { value: new THREE.Vector4(bounds.south, bounds.north, bounds.west, bounds.east) },
+  };
+
+  // -------------------------------------------------------------------------
+  // 1. Atmospheric Sky Dome
+  // -------------------------------------------------------------------------
+  const skyGeo = new THREE.SphereGeometry(320, 32, 20);
+  const skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      uSunDir: sharedUniforms.uSunDir,
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec3 vDir;
+      uniform vec3 uSunDir;
+      ${GLSL_ACES_SRGB}
+      void main() {
+        vec3 d = normalize(vDir);
+        float h = clamp(d.y, -0.25, 1.0);
+        vec3 zenithCol = vec3(0.012, 0.028, 0.068);
+        vec3 midSkyCol = vec3(0.032, 0.075, 0.165);
+        vec3 horizonCol = vec3(0.088, 0.175, 0.295);
+        vec3 nadirCol = vec3(0.008, 0.016, 0.036);
+
+        vec3 col = mix(horizonCol, midSkyCol, smoothstep(0.0, 0.28, max(h, 0.0)));
+        col = mix(col, zenithCol, smoothstep(0.22, 0.85, max(h, 0.0)));
+        if (h < 0.0) {
+          col = mix(horizonCol, nadirCol, smoothstep(0.0, -0.22, h));
+        }
+
+        // Warm NW sun scatter & solar halo
+        float sunDot = max(dot(d, normalize(uSunDir)), 0.0);
+        float horizonGlow = exp(-abs(h) * 8.0);
+        col += vec3(0.28, 0.19, 0.11) * pow(sunDot, 4.0) * (0.35 + 0.65 * horizonGlow);
+        col += vec3(0.95, 0.82, 0.58) * pow(sunDot, 48.0) * 0.45;
+        col += vec3(1.2, 1.1, 0.9) * pow(sunDot, 360.0) * 0.7;
+
+        col = linearToSrgb(acesFilm(col));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  const skyDome = new THREE.Mesh(skyGeo, skyMat);
+  skyDome.renderOrder = -10;
+  scene.add(skyDome);
+
+  // -------------------------------------------------------------------------
+  // 2. Bathymetric Ocean Shader (NO GridHelper)
+  // -------------------------------------------------------------------------
+  const OCEAN_SCALE = 2.8;
+  const oceanGeo = new THREE.PlaneGeometry(WORLD_W * OCEAN_SCALE, WORLD_D * OCEAN_SCALE, 1, 1);
+  oceanGeo.rotateX(-Math.PI / 2);
+  const oceanMat = new THREE.ShaderMaterial({
     transparent: true,
-    opacity: currentOpacity,
-    side: THREE.DoubleSide,
+    depthWrite: false,
+    uniforms: {
+      uMaskAoTex: sharedUniforms.uMaskAoTex,
+      uTime: sharedUniforms.uTime,
+      uSunDir: sharedUniforms.uSunDir,
+      uWorldSize: sharedUniforms.uWorldSize,
+      uBounds: sharedUniforms.uBounds,
+      uClipEnabled: sharedUniforms.uClipEnabled,
+      uClipZ: sharedUniforms.uClipZ,
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vWorldPos;
+      varying vec3 vViewPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        vViewPos = (modelViewMatrix * vec4(position, 1.0)).xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec3 vWorldPos;
+      varying vec3 vViewPos;
+      uniform sampler2D uMaskAoTex;
+      uniform float uTime;
+      uniform vec3 uSunDir;
+      uniform vec2 uWorldSize;
+      uniform vec4 uBounds;
+      uniform float uClipEnabled;
+      uniform float uClipZ;
+      ${GLSL_ACES_SRGB}
+
+      void main() {
+        vec2 uv = vec2(
+          vWorldPos.x / uWorldSize.x + 0.5,
+          0.5 - vWorldPos.z / uWorldSize.y
+        );
+        bool inDomain = uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0;
+
+        float landMask = 0.0;
+        float shelf = 0.0;
+        if (inDomain) {
+          vec3 m = texture2D(uMaskAoTex, uv).rgb;
+          landMask = m.r;
+          shelf = m.b;
+        }
+
+        // Discard beneath unclipped landmass so ocean never hides subsurface X-Ray layers
+        bool isSlicedSide = (uClipEnabled > 0.5 && vWorldPos.z > uClipZ);
+        if (inDomain && landMask > 0.52 && !isSlicedSide) {
+          discard;
+        }
+
+        // Dual-octave animated subtle waves
+        float t = uTime * 0.55;
+        vec2 p = vWorldPos.xz * 0.42;
+        float w1 = sin(p.x * 1.7 + p.y * 1.1 + t) * cos(p.y * 1.9 - p.x * 0.8 + t * 0.7);
+        float w2 = sin(p.x * 3.8 - p.y * 2.9 - t * 1.25) * 0.5;
+        float wave = w1 + w2;
+
+        vec3 n = normalize(vec3(
+          (cos(p.x * 1.7 + p.y * 1.1 + t) * 0.045 + cos(p.x * 3.8 - p.y * 2.9 - t * 1.25) * 0.025),
+          1.0,
+          (sin(p.y * 1.9 - p.x * 0.8 + t * 0.7) * 0.045 - sin(p.x * 3.8 - p.y * 2.9 - t * 1.25) * 0.025)
+        ));
+
+        vec3 deepOcean = vec3(0.008, 0.028, 0.072);
+        vec3 midOcean = vec3(0.015, 0.068, 0.145);
+        vec3 shallowShelf = vec3(0.032, 0.215, 0.285);
+        vec3 waterCol = mix(deepOcean, midOcean, smoothstep(0.0, 0.48, shelf));
+        waterCol = mix(waterCol, shallowShelf, smoothstep(0.45, 0.96, shelf));
+        waterCol += vec3(0.006, 0.014, 0.022) * wave;
+
+        // Sun specular shimmer & Fresnel
+        vec3 viewDir = normalize(cameraPosition - vWorldPos);
+        vec3 sunDir = normalize(uSunDir);
+        vec3 halfVec = normalize(sunDir + viewDir);
+        float fresnel = pow(1.0 - max(dot(viewDir, n), 0.0), 4.0);
+        float spec = pow(max(dot(n, halfVec), 0.0), 110.0);
+        waterCol += vec3(0.08, 0.16, 0.26) * fresnel * 0.65;
+        waterCol += vec3(0.95, 0.88, 0.72) * spec * 0.42;
+
+        // Delicate shoreline foam
+        float foamZone = smoothstep(0.84, 0.98, shelf) * (1.0 - smoothstep(0.32, 0.56, landMask));
+        float foamPulse = 0.65 + 0.35 * sin(shelf * 38.0 - t * 2.2 + p.x * 0.6);
+        waterCol = mix(waterCol, vec3(0.45, 0.78, 0.88), foamZone * foamPulse * 0.42);
+
+        // Faint 1-degree lat/lng graticule over ocean
+        float lat = uBounds.x + uv.y * (uBounds.y - uBounds.x);
+        float lng = uBounds.z + uv.x * (uBounds.w - uBounds.z);
+        float gLat = abs(fract(lat - 0.5) - 0.5) / max(fwidth(lat), 1e-4);
+        float gLng = abs(fract(lng - 0.5) - 0.5) / max(fwidth(lng), 1e-4);
+        float grat = max(1.0 - smoothstep(0.0, 1.2, gLat), 1.0 - smoothstep(0.0, 1.2, gLng));
+        waterCol = mix(waterCol, vec3(0.14, 0.42, 0.64), grat * 0.14 * (1.0 - smoothstep(0.25, 0.55, landMask)));
+
+        // Radial horizon fade into sky
+        float rad = length(vWorldPos.xz);
+        float horizonFade = smoothstep(78.0, 138.0, rad);
+        vec3 horizonSky = vec3(0.088, 0.175, 0.295);
+        waterCol = mix(waterCol, horizonSky, horizonFade);
+
+        float alpha = mix(0.94, 0.0, smoothstep(105.0, 142.0, rad));
+        if (isSlicedSide) {
+          alpha *= 0.28;
+        }
+        waterCol = linearToSrgb(acesFilm(waterCol));
+        gl_FragColor = vec4(waterCol, alpha);
+      }
+    `,
+  });
+  const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
+  oceanMesh.position.y = -0.04;
+  oceanMesh.renderOrder = -2;
+  scene.add(oceanMesh);
+
+  // -------------------------------------------------------------------------
+  // 3. High-Density 3D Terrain Mesh + Custom ShaderMaterial
+  // -------------------------------------------------------------------------
+  const terrainGeo = new THREE.PlaneGeometry(WORLD_W, WORLD_D, 384, 336);
+  terrainGeo.rotateX(-Math.PI / 2);
+
+  const terrainMat = new THREE.ShaderMaterial({
+    transparent: false,
+    depthWrite: true,
+    side: THREE.FrontSide,
+    uniforms: sharedUniforms,
+    vertexShader: /* glsl */ `
+      uniform float uElevScale;
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      varying vec3 vViewPos;
+      varying float vElevM;
+      ${GLSL_COMMON_DEM}
+
+      void main() {
+        vUv = uv;
+        float elevM = sampleElevM(uv);
+        vElevM = elevM;
+        vec3 displaced = position;
+        displaced.y = elevM * uElevScale;
+        vec4 wp = modelMatrix * vec4(displaced, 1.0);
+        vWorldPos = wp.xyz;
+        vViewPos = (modelViewMatrix * vec4(displaced, 1.0)).xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMaskAoTex;
+      uniform sampler2D uSatTex;
+      uniform float uHasSatTex;
+      uniform sampler2D uHydroDataTex;
+      uniform float uNormalReliefScale;
+      uniform vec2 uMetersPerTexel;
+      uniform int uDrapeMode;
+      uniform float uOpacity;
+      uniform float uContoursEnabled;
+      uniform float uContourInterval;
+      uniform float uClipEnabled;
+      uniform float uClipZ;
+      uniform vec3 uSunDir;
+
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      varying vec3 vViewPos;
+      varying float vElevM;
+
+      ${GLSL_COMMON_DEM}
+      ${GLSL_ACES_SRGB}
+
+      vec3 ramp5(float val, float v0, vec3 c0, float v1, vec3 c1, float v2, vec3 c2, float v3, vec3 c3, float v4, vec3 c4) {
+        if (val <= v0) return c0;
+        if (val <= v1) return mix(c0, c1, (val - v0) / max(1e-5, v1 - v0));
+        if (val <= v2) return mix(c1, c2, (val - v1) / max(1e-5, v2 - v1));
+        if (val <= v3) return mix(c2, c3, (val - v2) / max(1e-5, v3 - v2));
+        if (val <= v4) return mix(c3, c4, (val - v3) / max(1e-5, v4 - v3));
+        return c4;
+      }
+
+      vec3 hypsometricColor(float elevM, float slope) {
+        vec3 cCoast = vec3(0.055, 0.275, 0.215);
+        vec3 cLow   = vec3(0.245, 0.425, 0.165);
+        vec3 cPlain = vec3(0.575, 0.445, 0.145);
+        vec3 cEscarp = vec3(0.495, 0.215, 0.085);
+        vec3 cHigh  = vec3(0.365, 0.225, 0.155);
+        vec3 cAlpine = vec3(0.455, 0.485, 0.535);
+        vec3 cSummit = vec3(0.920, 0.940, 0.975);
+
+        vec3 col = cCoast;
+        if (elevM < 220.0) {
+          col = mix(cCoast, cLow, clamp(elevM / 220.0, 0.0, 1.0));
+        } else if (elevM < 620.0) {
+          col = mix(cLow, cPlain, (elevM - 220.0) / 400.0);
+        } else if (elevM < 1100.0) {
+          col = mix(cPlain, cEscarp, (elevM - 620.0) / 480.0);
+        } else if (elevM < 1580.0) {
+          col = mix(cEscarp, cHigh, (elevM - 1100.0) / 480.0);
+        } else if (elevM < 2050.0) {
+          col = mix(cHigh, cAlpine, (elevM - 1580.0) / 470.0);
+        } else {
+          col = mix(cAlpine, cSummit, clamp((elevM - 2050.0) / 400.0, 0.0, 1.0));
+        }
+
+        // Cliff & escarpment bedrock shading
+        float rockMask = smoothstep(0.14, 0.42, slope);
+        vec3 bedrock = mix(vec3(0.22, 0.17, 0.14), vec3(0.36, 0.34, 0.33), smoothstep(900.0, 2100.0, elevM));
+        return mix(col, bedrock, rockMask * 0.62);
+      }
+
+      void main() {
+        if (uClipEnabled > 0.5 && vWorldPos.z > uClipZ) {
+          discard;
+        }
+
+        vec3 maskAo = texture2D(uMaskAoTex, vUv).rgb;
+        float landMask = maskAo.r;
+        if (landMask < 0.32) {
+          discard;
+        }
+
+        // High-res per-pixel elevation & finite-difference normal
+        float elevM = sampleElevM(vUv);
+        vec2 texel = 1.0 / uDemSize;
+        float eL = sampleElevM(vUv - vec2(texel.x, 0.0));
+        float eR = sampleElevM(vUv + vec2(texel.x, 0.0));
+        float eD = sampleElevM(vUv - vec2(0.0, texel.y));
+        float eU = sampleElevM(vUv + vec2(0.0, texel.y));
+
+        float dhDx = (eR - eL) / (2.0 * uMetersPerTexel.x);
+        float dhDz = (eD - eU) / (2.0 * uMetersPerTexel.y);
+        float physSlope = length(vec2(dhDx, dhDz));
+
+        float reliefScale = max(12.0, uNormalReliefScale);
+        vec3 N = normalize(vec3(-dhDx * reliefScale, 1.0, -dhDz * reliefScale));
+
+        // Base surface albedo per drape mode
+        vec3 albedo = vec3(0.35);
+        if (uDrapeMode == 0 && uHasSatTex > 0.5) {
+          vec3 satCol = texture2D(uSatTex, vUv).rgb;
+          // Subtle cliff rock relief & natural tonal contrast
+          float rockBoost = smoothstep(0.16, 0.48, physSlope);
+          vec3 cliffTint = vec3(0.24, 0.21, 0.18);
+          albedo = mix(satCol * 1.06, mix(satCol, cliffTint, 0.32), rockBoost);
+        } else if (uDrapeMode == 2) {
+          float swlM = texture2D(uHydroDataTex, vUv).r * 320.0;
+          albedo = ramp5(
+            swlM,
+            15.0,  vec3(0.004, 0.650, 0.380),
+            65.0,  vec3(0.002, 0.455, 0.695),
+            105.0, vec3(0.915, 0.365, 0.008),
+            165.0, vec3(0.265, 0.115, 0.910),
+            250.0, vec3(0.765, 0.018, 0.075)
+          );
+        } else if (uDrapeMode == 3) {
+          float yieldD = texture2D(uHydroDataTex, vUv).g * 1800.0;
+          albedo = ramp5(
+            yieldD,
+            30.0,   vec3(0.330, 0.015, 0.015),
+            90.0,   vec3(0.830, 0.110, 0.012),
+            250.0,  vec3(0.830, 0.450, 0.010),
+            600.0,  vec3(0.008, 0.470, 0.680),
+            1400.0, vec3(0.045, 0.675, 0.330)
+          );
+        } else if (uDrapeMode == 4) {
+          float watex = texture2D(uHydroDataTex, vUv).b * 100.0;
+          albedo = ramp5(
+            watex,
+            20.0, vec3(0.016, 0.028, 0.055),
+            48.0, vec3(0.915, 0.365, 0.008),
+            64.0, vec3(0.008, 0.470, 0.680),
+            78.0, vec3(0.010, 0.480, 0.250),
+            94.0, vec3(0.985, 0.745, 0.055)
+          );
+        } else {
+          albedo = hypsometricColor(elevM, physSlope);
+        }
+
+        // Imhof multi-directional hillshade + Horizon AO
+        vec3 sunDir = normalize(uSunDir);
+        vec3 fillDir = normalize(vec3(0.58, 0.42, 0.68));
+        float ndlSun = max(dot(N, sunDir), 0.0);
+        float ndlFill = max(dot(N, fillDir), 0.0);
+        float ao = mix(0.36, 1.0, maskAo.g);
+
+        vec3 skyAmbient = mix(vec3(0.09, 0.13, 0.21), vec3(0.24, 0.31, 0.44), N.y * 0.5 + 0.5);
+        vec3 lighting = skyAmbient * ao
+                      + vec3(1.12, 1.02, 0.88) * ndlSun * (0.55 + 0.45 * ao)
+                      + vec3(0.22, 0.34, 0.52) * ndlFill * 0.45;
+
+        vec3 viewDir = normalize(cameraPosition - vWorldPos);
+        vec3 halfVec = normalize(sunDir + viewDir);
+        float rockSpec = pow(max(dot(N, halfVec), 0.0), 28.0) * smoothstep(0.12, 0.42, physSlope) * 0.14;
+
+        vec3 litColor = albedo * lighting + vec3(0.95, 0.88, 0.75) * rockSpec;
+
+        // Subtle coastal rim highlight near landMask boundary
+        float coastEdge = 1.0 - smoothstep(0.32, 0.48, landMask);
+        litColor = mix(litColor, vec3(0.55, 0.49, 0.38) * lighting, coastEdge * 0.35);
+
+        // GPU Anti-Aliased Elevation Contours (fwidth)
+        if (uContoursEnabled > 0.5) {
+          float minorStep = max(uContourInterval, 10.0);
+          float majorStep = minorStep * 5.0;
+
+          float cMinor = elevM / minorStep;
+          float fwMinor = fwidth(cMinor);
+          float flatFade = smoothstep(0.0005, 0.0035, fwMinor);
+          float dMinor = abs(fract(cMinor - 0.5) - 0.5) / max(fwMinor, 1e-4);
+          float minorLine = (1.0 - smoothstep(0.0, 1.35, dMinor)) * flatFade;
+
+          float cMajor = elevM / majorStep;
+          float fwMajor = fwidth(cMajor);
+          float dMajor = abs(fract(cMajor - 0.5) - 0.5) / max(fwMajor, 1e-4);
+          float majorLine = (1.0 - smoothstep(0.0, 1.85, dMajor)) * smoothstep(0.0002, 0.0018, fwMajor);
+          float majorCasing = (1.0 - smoothstep(0.0, 3.1, dMajor)) * smoothstep(0.0002, 0.0018, fwMajor);
+
+          // Shoreline accent at ~2.5 m
+          float fwElev = max(fwidth(elevM), 0.5);
+          float shoreLine = (1.0 - smoothstep(0.0, 1.4, abs(elevM - 2.5) / fwElev)) * smoothstep(0.32, 0.75, landMask);
+
+          if (uDrapeMode == 0) {
+            // Satellite: warm ivory/gold with subtle dark casing for maximum contrast
+            litColor = mix(litColor, vec3(0.02, 0.03, 0.05), majorCasing * 0.48);
+            litColor = mix(litColor, vec3(0.98, 0.90, 0.62), minorLine * 0.44);
+            litColor = mix(litColor, vec3(1.00, 0.84, 0.28), majorLine * 0.86);
+            litColor = mix(litColor, vec3(0.28, 0.82, 0.98), shoreLine * 0.45);
+          } else {
+            // Cartographic Hypsometric & Data ramps: crisp ink/espresso contours
+            litColor = mix(litColor, vec3(0.95, 0.92, 0.84), majorCasing * 0.16);
+            litColor = mix(litColor, vec3(0.06, 0.05, 0.04), minorLine * 0.36);
+            litColor = mix(litColor, vec3(0.02, 0.02, 0.03), majorLine * 0.78);
+            litColor = mix(litColor, vec3(0.22, 0.78, 0.96), shoreLine * 0.45);
+          }
+        }
+
+        // Atmospheric aerial perspective fade
+        float dist = length(vViewPos);
+        float fogFactor = smoothstep(75.0, 235.0, dist);
+        vec3 aerialHaze = vec3(0.075, 0.145, 0.255);
+        litColor = mix(litColor, aerialHaze, fogFactor * 0.62);
+
+        litColor = linearToSrgb(acesFilm(litColor));
+        gl_FragColor = vec4(litColor, uOpacity);
+      }
+    `,
   });
   const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+  terrainMesh.renderOrder = 0;
   scene.add(terrainMesh);
 
-  function updateTerrainColors(mode) {
-    currentDrape = mode;
-    const colAttr = terrainGeo.getAttribute('color');
-    const arr = colAttr.array;
-    for (let i = 0; i < rows * cols; i += 1) {
-      let rgb;
-      if (mode === 'swl') {
-        rgb = lerpColorStops(swl[i] || 0, SWL_STOPS);
-      } else if (mode === 'yield') {
-        rgb = lerpColorStops(yieldDay[i] || 0, YIELD_STOPS);
-      } else if (mode === 'watex') {
-        rgb = lerpColorStops(watexScore[i] || 0, WATEX_STOPS);
-      } else {
-        rgb = lerpColorStops(elev[i] || 0, ELEV_STOPS);
-      }
-      const p = i * 3;
-      arr[p] = rgb[0];
-      arr[p + 1] = rgb[1];
-      arr[p + 2] = rgb[2];
-    }
-    colAttr.needsUpdate = true;
-  }
-  updateTerrainColors(currentDrape);
+  // -------------------------------------------------------------------------
+  // 4. Subsurface Horizons (Water Table & Crystalline Basement Shader Sheets)
+  // -------------------------------------------------------------------------
+  function createSubsurfaceSheet(isWaterTable) {
+    const geo = new THREE.PlaneGeometry(WORLD_W, WORLD_D, 384, 336);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: 2,
+      polygonOffsetUnits: 2,
+      uniforms: {
+        ...sharedUniforms,
+        uIsWaterTable: { value: isWaterTable ? 1.0 : 0.0 },
+      },
+      vertexShader: /* glsl */ `
+        uniform sampler2D uHydroDataTex;
+        uniform float uElevScale;
+        uniform float uIsWaterTable;
+        varying vec2 vUv;
+        varying vec3 vWorldPos;
+        varying float vDepthM;
+        ${GLSL_COMMON_DEM}
 
-  // B. 3D Geological Cutaway Skirt Block along Territory Boundary
-  const boundaryEdges = [];
-  for (let r = 0; r < rows - 1; r += 1) {
-    for (let c = 0; c < cols - 1; c += 1) {
-      const i = r * cols + c;
-      if (mask[i] !== 1) continue;
-      // Check 4 neighbors: emit wall segment if adjacent cell is ocean/outside
-      if (r === 0 || mask[(r - 1) * cols + c] !== 1) {
-        if (mask[i + 1] === 1) boundaryEdges.push([r, c, r, c + 1]);
+        void main() {
+          vUv = uv;
+          float elevM = sampleElevM(uv);
+          vec4 hydro = texture2D(uHydroDataTex, uv);
+          float rawDepthM = uIsWaterTable > 0.5 ? (hydro.r * 320.0) : (hydro.a * 3000.0);
+          float depthM = uIsWaterTable > 0.5 ? max(rawDepthM, 24.0) : max(rawDepthM, 90.0);
+          float worldBias = uIsWaterTable > 0.5 ? 0.14 : 0.24;
+          vDepthM = rawDepthM;
+          vec3 displaced = position;
+          displaced.y = (elevM - depthM) * uElevScale - worldBias;
+          vec4 wp = modelMatrix * vec4(displaced, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D uMaskAoTex;
+        uniform float uClipEnabled;
+        uniform float uClipZ;
+        uniform float uIsWaterTable;
+        varying vec2 vUv;
+        varying vec3 vWorldPos;
+        varying float vDepthM;
+        ${GLSL_ACES_SRGB}
+
+        void main() {
+          if (uClipEnabled > 0.5 && vWorldPos.z > uClipZ) {
+            discard;
+          }
+          float landMask = texture2D(uMaskAoTex, vUv).r;
+          if (landMask < 0.60) {
+            discard;
+          }
+
+          vec3 col;
+          float alpha;
+          if (uIsWaterTable > 0.5) {
+            // Cyan-teal luminescent water table with subtle 25m iso-depth lines
+            float t = clamp(vDepthM / 260.0, 0.0, 1.0);
+            col = mix(vec3(0.05, 0.85, 0.92), vec3(0.02, 0.36, 0.72), t);
+            float iso = 1.0 - smoothstep(0.0, 1.3, abs(fract(vDepthM / 25.0 - 0.5) - 0.5) / max(fwidth(vDepthM / 25.0), 1e-4));
+            col += vec3(0.18, 0.42, 0.48) * iso * 0.45;
+            alpha = 0.56;
+          } else {
+            // Deep violet-indigo crystalline basement with 250m contour lines
+            float t = clamp(vDepthM / 2400.0, 0.0, 1.0);
+            col = mix(vec3(0.58, 0.16, 0.88), vec3(0.24, 0.10, 0.62), t);
+            float iso = 1.0 - smoothstep(0.0, 1.3, abs(fract(vDepthM / 250.0 - 0.5) - 0.5) / max(fwidth(vDepthM / 250.0), 1e-4));
+            col += vec3(0.25, 0.12, 0.35) * iso * 0.4;
+            alpha = 0.44;
+          }
+
+          col = linearToSrgb(acesFilm(col));
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.renderOrder = isWaterTable ? 2 : 1;
+    return mesh;
+  }
+
+  const waterTableMesh = createSubsurfaceSheet(true);
+  const basementMesh = createSubsurfaceSheet(false);
+  scene.add(basementMesh, waterTableMesh);
+
+  // -------------------------------------------------------------------------
+  // 5. Draped 3D ADM1 Borders (`borders` layer, default ON)
+  // -------------------------------------------------------------------------
+  const borderFeatures = (vectorsData?.features || []).filter(
+    (f) => f?.properties?.feature_type === 'region_boundary'
+  );
+  const resampledRings = [];
+  for (const feat of borderFeatures) {
+    for (const ring of getOuterRings(feat)) {
+      const dense = resampleRing(ring, 0.025);
+      if (dense.length >= 2) {
+        resampledRings.push(dense);
       }
-      if (r + 1 >= rows - 1 || mask[(r + 1) * cols + c] !== 1) {
-        if (mask[i + 1] === 1) boundaryEdges.push([r + 1, c, r + 1, c + 1]);
+    }
+  }
+
+  let borderSegCount = 0;
+  for (const ring of resampledRings) {
+    borderSegCount += ring.length - 1;
+  }
+  const borderPositions = new Float32Array(borderSegCount * 6);
+  const borderGeo = new THREE.BufferGeometry();
+  borderGeo.setAttribute('position', new THREE.BufferAttribute(borderPositions, 3));
+
+  const borderMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uClipEnabled: sharedUniforms.uClipEnabled,
+      uClipZ: sharedUniforms.uClipZ,
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
       }
-      if (c === 0 || mask[r * cols + (c - 1)] !== 1) {
-        if (mask[(r + 1) * cols + c] === 1) boundaryEdges.push([r, c, r + 1, c]);
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uClipEnabled;
+      uniform float uClipZ;
+      varying vec3 vWorldPos;
+      void main() {
+        if (uClipEnabled > 0.5 && vWorldPos.z > uClipZ) {
+          discard;
+        }
+        gl_FragColor = vec4(0.49, 0.83, 0.99, 0.78);
       }
-      if (c + 1 >= cols - 1 || mask[r * cols + (c + 1)] !== 1) {
-        if (mask[(r + 1) * cols + c] === 1) boundaryEdges.push([r, c + 1, r + 1, c + 1]);
+    `,
+  });
+  const bordersLines = new THREE.LineSegments(borderGeo, borderMat);
+  bordersLines.renderOrder = 6;
+  scene.add(bordersLines);
+
+  function updateBordersGeometry() {
+    let ptr = 0;
+    const lift = 0.07;
+    for (const ring of resampledRings) {
+      for (let i = 0; i < ring.length - 1; i += 1) {
+        const [lng1, lat1] = ring[i];
+        const [lng2, lat2] = ring[i + 1];
+        const p1 = latLngToWorld(lat1, lng1);
+        const p2 = latLngToWorld(lat2, lng2);
+        const y1 = elevToY(sampleHighResElevM(lat1, lng1)) + lift;
+        const y2 = elevToY(sampleHighResElevM(lat2, lng2)) + lift;
+        borderPositions[ptr] = p1.x;
+        borderPositions[ptr + 1] = y1;
+        borderPositions[ptr + 2] = p1.z;
+        borderPositions[ptr + 3] = p2.x;
+        borderPositions[ptr + 4] = y2;
+        borderPositions[ptr + 5] = p2.z;
+        ptr += 6;
+      }
+    }
+    borderGeo.getAttribute('position').needsUpdate = true;
+    borderGeo.computeBoundingSphere();
+  }
+
+  // -------------------------------------------------------------------------
+  // 6. Museum-Grade Perimeter Skirt (`skirt` layer, default ON)
+  // -------------------------------------------------------------------------
+  const skirtSegments = [];
+  function rebuildPerimeterSkirtSegments() {
+    skirtSegments.length = 0;
+    const probeDeg = 0.015;
+    for (const ring of resampledRings) {
+      for (let i = 0; i < ring.length - 1; i += 1) {
+        const [lng1, lat1] = ring[i];
+        const [lng2, lat2] = ring[i + 1];
+        const dLng = lng2 - lng1;
+        const dLat = lat2 - lat1;
+        const len = Math.hypot(dLng, dLat);
+        if (len < 1e-6) continue;
+        const midLng = 0.5 * (lng1 + lng2);
+        const midLat = 0.5 * (lat1 + lat2);
+        const nx = (-dLat / len) * probeDeg;
+        const ny = (dLng / len) * probeDeg;
+        const mPos = sampleHighResMask(midLat + ny, midLng + nx);
+        const mNeg = sampleHighResMask(midLat - ny, midLng - nx);
+        // Keep outer national/coastal perimeter segments (land on one side, ocean/outside on the other)
+        const posIsLand = mPos >= 115;
+        const negIsLand = mNeg >= 115;
+        if (posIsLand !== negIsLand || (midLat > bounds.north - 0.05 || midLat < bounds.south + 0.05 || midLng < bounds.west + 0.05 || midLng > bounds.east - 0.05)) {
+          skirtSegments.push([lat1, lng1, lat2, lng2]);
+        }
       }
     }
   }
 
   const skirtGeo = new THREE.BufferGeometry();
-  const skirtVerts = new Float32Array(boundaryEdges.length * 12 * 3); // 2 vertical bands * 2 tris * 3 verts per edge
-  const skirtColors = new Float32Array(boundaryEdges.length * 12 * 3);
-  const topStrata = hexRgbNorm('#b48a5a');
-  const midStrata = hexRgbNorm('#475569');
-  const deepStrata = hexRgbNorm('#1e1b4b');
+  const skirtMat = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    uniforms: {
+      uClipEnabled: sharedUniforms.uClipEnabled,
+      uClipZ: sharedUniforms.uClipZ,
+      uSunDir: sharedUniforms.uSunDir,
+    },
+    vertexShader: /* glsl */ `
+      attribute vec3 aColor;
+      attribute vec3 aNormal;
+      varying vec3 vColor;
+      varying vec3 vNormal;
+      varying vec3 vWorldPos;
+      void main() {
+        vColor = aColor;
+        vNormal = normalize(mat3(modelMatrix) * aNormal);
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uClipEnabled;
+      uniform float uClipZ;
+      uniform vec3 uSunDir;
+      varying vec3 vColor;
+      varying vec3 vNormal;
+      varying vec3 vWorldPos;
+      ${GLSL_ACES_SRGB}
+      void main() {
+        if (uClipEnabled > 0.5 && vWorldPos.z > uClipZ) {
+          discard;
+        }
+        vec3 n = normalize(vNormal);
+        if (!gl_FrontFacing) n = -n;
+        float ndl = max(dot(n, normalize(uSunDir)), 0.0);
+        float fill = max(dot(n, normalize(vec3(0.6, 0.3, 0.7))), 0.0);
+        vec3 col = vColor * (0.48 + 0.65 * ndl + 0.25 * fill);
+        col = linearToSrgb(acesFilm(col));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  const skirtMesh = new THREE.Mesh(skirtGeo, skirtMat);
+  skirtMesh.renderOrder = 3;
+  scene.add(skirtMesh);
 
-  function updateSkirtGeometry(exag) {
+  function updateSkirtGeometry() {
+    if (!skirtSegments.length) {
+      skirtGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3));
+      skirtGeo.setAttribute('aColor', new THREE.BufferAttribute(new Float32Array(0), 3));
+      skirtGeo.setAttribute('aNormal', new THREE.BufferAttribute(new Float32Array(0), 3));
+      return;
+    }
+    const vertCount = skirtSegments.length * 12; // 2 bands * 2 tris * 3 verts
+    const verts = new Float32Array(vertCount * 3);
+    const colsArr = new Float32Array(vertCount * 3);
+    const norms = new Float32Array(vertCount * 3);
+
+    const topCol = [0.68, 0.49, 0.28];
+    const midCol = [0.16, 0.26, 0.38];
+    const deepCol = [0.07, 0.06, 0.22];
+
     let ptr = 0;
-    const writeTri = (ax, ay, az, ac, bx, by, bz, bc, cx, cy, cz, cc) => {
-      skirtVerts[ptr] = ax; skirtVerts[ptr + 1] = ay; skirtVerts[ptr + 2] = az;
-      skirtColors[ptr] = ac[0]; skirtColors[ptr + 1] = ac[1]; skirtColors[ptr + 2] = ac[2];
+    const writeTri = (ax, ay, az, ac, bx, by, bz, bc, cx, cy, cz, cc, nx, nz) => {
+      verts[ptr] = ax; verts[ptr + 1] = ay; verts[ptr + 2] = az;
+      colsArr[ptr] = ac[0]; colsArr[ptr + 1] = ac[1]; colsArr[ptr + 2] = ac[2];
+      norms[ptr] = nx; norms[ptr + 1] = 0; norms[ptr + 2] = nz;
       ptr += 3;
-      skirtVerts[ptr] = bx; skirtVerts[ptr + 1] = by; skirtVerts[ptr + 2] = bz;
-      skirtColors[ptr] = bc[0]; skirtColors[ptr + 1] = bc[1]; skirtColors[ptr + 2] = bc[2];
+      verts[ptr] = bx; verts[ptr + 1] = by; verts[ptr + 2] = bz;
+      colsArr[ptr] = bc[0]; colsArr[ptr + 1] = bc[1]; colsArr[ptr + 2] = bc[2];
+      norms[ptr] = nx; norms[ptr + 1] = 0; norms[ptr + 2] = nz;
       ptr += 3;
-      skirtVerts[ptr] = cx; skirtVerts[ptr + 1] = cy; skirtVerts[ptr + 2] = cz;
-      skirtColors[ptr] = cc[0]; skirtColors[ptr + 1] = cc[1]; skirtColors[ptr + 2] = cc[2];
+      verts[ptr] = cx; verts[ptr + 1] = cy; verts[ptr + 2] = cz;
+      colsArr[ptr] = cc[0]; colsArr[ptr + 1] = cc[1]; colsArr[ptr + 2] = cc[2];
+      norms[ptr] = nx; norms[ptr + 1] = 0; norms[ptr + 2] = nz;
       ptr += 3;
     };
 
-    for (let k = 0; k < boundaryEdges.length; k += 1) {
-      const [r1, c1, r2, c2] = boundaryEdges[k];
-      const i1 = r1 * cols + c1;
-      const i2 = r2 * cols + c2;
-      const x1 = (c1 / (cols - 1) - 0.5) * WORLD_W;
-      const z1 = (r1 / (rows - 1) - 0.5) * WORLD_D;
-      const x2 = (c2 / (cols - 1) - 0.5) * WORLD_W;
-      const z2 = (r2 / (rows - 1) - 0.5) * WORLD_D;
+    const sampleBasementLocalMax = (lat, lng) => {
+      const rf = Math.round(clamp(((bounds.north - lat) / (bounds.north - bounds.south || 1)) * (rows - 1), 0, rows - 1));
+      const cf = Math.round(clamp(((lng - bounds.west) / (bounds.east - bounds.west || 1)) * (cols - 1), 0, cols - 1));
+      let maxVal = 0;
+      for (let dr = -3; dr <= 3; dr += 1) {
+        const rr = rf + dr;
+        if (rr < 0 || rr >= rows) continue;
+        for (let dc = -3; dc <= 3; dc += 1) {
+          const cc = cf + dc;
+          if (cc < 0 || cc >= cols) continue;
+          const v = basementGrid[rr * cols + cc] || 0;
+          if (v > maxVal) maxVal = v;
+        }
+      }
+      return maxVal;
+    };
 
-      const e1 = elev[i1] || 0;
-      const e2 = elev[i2] || 0;
-      const yTop1 = elevToY(e1, exag);
-      const yTop2 = elevToY(e2, exag);
-      const yMid1 = elevToY(e1 - (swl[i1] || 60), exag);
-      const yMid2 = elevToY(e2 - (swl[i2] || 60), exag);
-      const yBot1 = elevToY(Math.min(e1 - (basementDepth[i1] || 900), -500), exag);
-      const yBot2 = elevToY(Math.min(e2 - (basementDepth[i2] || 900), -500), exag);
+    for (let k = 0; k < skirtSegments.length; k += 1) {
+      const [lat1, lng1, lat2, lng2] = skirtSegments[k];
+      const p1 = latLngToWorld(lat1, lng1);
+      const p2 = latLngToWorld(lat2, lng2);
+      const dx = p2.x - p1.x;
+      const dz = p2.z - p1.z;
+      const len = Math.max(1e-5, Math.hypot(dx, dz));
+      const nx = -dz / len;
+      const nz = dx / len;
 
-      // Upper sedimentary strata band
-      writeTri(x1, yTop1, z1, topStrata, x2, yTop2, z2, topStrata, x1, yMid1, z1, midStrata);
-      writeTri(x2, yTop2, z2, topStrata, x2, yMid2, z2, midStrata, x1, yMid1, z1, midStrata);
-      // Lower deep basement strata band
-      writeTri(x1, yMid1, z1, midStrata, x2, yMid2, z2, midStrata, x1, yBot1, z1, deepStrata);
-      writeTri(x2, yMid2, z2, midStrata, x2, yBot2, z2, deepStrata, x1, yBot1, z1, deepStrata);
+      const e1 = sampleHighResElevM(lat1, lng1);
+      const e2 = sampleHighResElevM(lat2, lng2);
+      const swl1 = sampleGridBilinear(swlGrid, lat1, lng1);
+      const swl2 = sampleGridBilinear(swlGrid, lat2, lng2);
+      const base1 = sampleBasementLocalMax(lat1, lng1);
+      const base2 = sampleBasementLocalMax(lat2, lng2);
+
+      const yTop1 = elevToY(e1);
+      const yTop2 = elevToY(e2);
+      const yMid1 = elevToY(e1 - swl1);
+      const yMid2 = elevToY(e2 - swl2);
+      const yBot1 = elevToY(Math.min(e1 - base1 - 120, -500)) - 0.55;
+      const yBot2 = elevToY(Math.min(e2 - base2 - 120, -500)) - 0.55;
+
+      writeTri(p1.x, yTop1, p1.z, topCol, p2.x, yTop2, p2.z, topCol, p1.x, yMid1, p1.z, midCol, nx, nz);
+      writeTri(p2.x, yTop2, p2.z, topCol, p2.x, yMid2, p2.z, midCol, p1.x, yMid1, p1.z, midCol, nx, nz);
+      writeTri(p1.x, yMid1, p1.z, midCol, p2.x, yMid2, p2.z, midCol, p1.x, yBot1, p1.z, deepCol, nx, nz);
+      writeTri(p2.x, yMid2, p2.z, midCol, p2.x, yBot2, p2.z, deepCol, p1.x, yBot1, p1.z, deepCol, nx, nz);
     }
-    skirtGeo.setAttribute('position', new THREE.BufferAttribute(skirtVerts, 3));
-    skirtGeo.setAttribute('color', new THREE.BufferAttribute(skirtColors, 3));
-    skirtGeo.getAttribute('position').needsUpdate = true;
-    skirtGeo.getAttribute('color').needsUpdate = true;
-    skirtGeo.computeVertexNormals();
+
+    skirtGeo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+    skirtGeo.setAttribute('aColor', new THREE.BufferAttribute(colsArr, 3));
+    skirtGeo.setAttribute('aNormal', new THREE.BufferAttribute(norms, 3));
+    skirtGeo.computeBoundingSphere();
   }
-  updateSkirtGeometry(currentExag);
 
-  const skirtMesh = new THREE.Mesh(
-    skirtGeo,
-    new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.9,
-      metalness: 0.05,
-      side: THREE.DoubleSide,
-    })
-  );
-  scene.add(skirtMesh);
+  // -------------------------------------------------------------------------
+  // 7. Dynamic Cutaway Cross-Section Slice Wall (at z = uClipZ, facing South)
+  // -------------------------------------------------------------------------
+  const SLICE_COLS = 256;
+  const SLICE_ROWS = 4; // 0: surface, 1: SWL, 2: basement, 3: deep floor
+  const sliceVertCount = (SLICE_COLS + 1) * SLICE_ROWS;
+  const slicePosArr = new Float32Array(sliceVertCount * 3);
+  const sliceMetaArr = new Float32Array(sliceVertCount * 4); // (u, yTop, ySwl, yBase)
+  const sliceIndices = [];
+  for (let r = 0; r < SLICE_ROWS - 1; r += 1) {
+    for (let c = 0; c < SLICE_COLS; c += 1) {
+      const i00 = r * (SLICE_COLS + 1) + c;
+      const i01 = i00 + 1;
+      const i10 = (r + 1) * (SLICE_COLS + 1) + c;
+      const i11 = i10 + 1;
+      sliceIndices.push(i00, i10, i01, i01, i10, i11);
+    }
+  }
+  const sliceWallGeo = new THREE.BufferGeometry();
+  sliceWallGeo.setIndex(sliceIndices);
+  sliceWallGeo.setAttribute('position', new THREE.BufferAttribute(slicePosArr, 3));
+  sliceWallGeo.setAttribute('aMeta', new THREE.BufferAttribute(sliceMetaArr, 4));
 
-  // C. Subsurface Water Table Surface (elev - swl)
-  const waterTableGeo = new THREE.BufferGeometry();
-  waterTableGeo.setIndex(maskedQuadIndices);
-  waterTableGeo.setAttribute(
-    'position',
-    new THREE.BufferAttribute(buildSurfacePositions((i) => (elev[i] || 0) - (swl[i] || 0), currentExag), 3)
-  );
-  waterTableGeo.computeVertexNormals();
-  const waterTableMesh = new THREE.Mesh(
-    waterTableGeo,
-    new THREE.MeshPhongMaterial({
-      color: 0x22d3ee,
-      emissive: 0x083344,
-      transparent: true,
-      opacity: 0.58,
-      shininess: 70,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    })
-  );
-  waterTableMesh.renderOrder = 2;
-  scene.add(waterTableMesh);
+  const sliceWallMat = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    uniforms: {
+      uMaskAoTex: sharedUniforms.uMaskAoTex,
+      uClipV: { value: 0.0 },
+      uElevScale: sharedUniforms.uElevScale,
+      uSunDir: sharedUniforms.uSunDir,
+    },
+    vertexShader: /* glsl */ `
+      attribute vec4 aMeta;
+      varying float vU;
+      varying float vY;
+      varying float vTopY;
+      varying float vSwlY;
+      varying float vBaseY;
+      void main() {
+        vU = aMeta.x;
+        vTopY = aMeta.y;
+        vSwlY = aMeta.z;
+        vBaseY = aMeta.w;
+        vY = position.y;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMaskAoTex;
+      uniform float uClipV;
+      uniform float uElevScale;
+      uniform vec3 uSunDir;
+      varying float vU;
+      varying float vY;
+      varying float vTopY;
+      varying float vSwlY;
+      varying float vBaseY;
+      ${GLSL_ACES_SRGB}
 
-  // D. Deep Crystalline Basement Horizon (elev - basement_depth_m)
-  const basementGeo = new THREE.BufferGeometry();
-  basementGeo.setIndex(maskedQuadIndices);
-  basementGeo.setAttribute(
-    'position',
-    new THREE.BufferAttribute(buildSurfacePositions((i) => (elev[i] || 0) - (basementDepth[i] || 0), currentExag), 3)
-  );
-  basementGeo.computeVertexNormals();
-  const basementMesh = new THREE.Mesh(
-    basementGeo,
-    new THREE.MeshStandardMaterial({
-      color: 0xa855f7,
-      emissive: 0x2e1065,
-      roughness: 0.7,
-      transparent: true,
-      opacity: 0.42,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    })
-  );
-  basementMesh.renderOrder = 1;
-  scene.add(basementMesh);
+      void main() {
+        float landMask = texture2D(uMaskAoTex, vec2(vU, uClipV)).r;
+        if (landMask < 0.48) {
+          discard;
+        }
 
-  // E. Calibrated Boreholes & Vertical Subsurface Shafts
+        float depthBelowSurfM = max(0.0, (vTopY - vY) / max(1e-5, uElevScale));
+        vec3 col;
+
+        if (vY >= vSwlY) {
+          // Vadose / unsaturated zone
+          float t = clamp((vTopY - vY) / max(0.05, vTopY - vSwlY), 0.0, 1.0);
+          col = mix(vec3(0.56, 0.37, 0.21), vec3(0.32, 0.23, 0.16), t);
+        } else if (vY >= vBaseY) {
+          // Saturated sedimentary/karst aquifer zone
+          float t = clamp((vSwlY - vY) / max(0.05, vSwlY - vBaseY), 0.0, 1.0);
+          col = mix(vec3(0.06, 0.28, 0.38), vec3(0.11, 0.14, 0.32), t);
+        } else {
+          // Deep crystalline basement complex
+          float t = clamp((vBaseY - vY) / 3.0, 0.0, 1.0);
+          col = mix(vec3(0.14, 0.08, 0.28), vec3(0.04, 0.04, 0.11), t);
+        }
+
+        // Subtle geological bedding strata striations
+        float strataWave = sin(depthBelowSurfM * 0.11) * 0.5 + 0.5;
+        col *= 0.88 + 0.22 * strataWave;
+
+        // Directional illumination on south-facing wall
+        vec3 n = gl_FrontFacing ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 0.0, -1.0);
+        float light = 0.72 + 0.38 * max(dot(n, normalize(vec3(-0.35, 0.45, 0.82))), 0.0);
+        col *= light;
+
+        // Glowing cyan Water Table horizon line
+        float fwSwl = max(fwidth(vY - vSwlY), 0.035);
+        float dSwl = abs(vY - vSwlY);
+        float swlCore = 1.0 - smoothstep(0.0, fwSwl * 2.4 + 0.055, dSwl);
+        float swlGlow = exp(-dSwl * dSwl * 16.0);
+        col += vec3(0.05, 0.92, 1.05) * (swlCore * 1.15 + swlGlow * 0.48);
+
+        // Glowing violet Crystalline Basement horizon line
+        float fwBase = max(fwidth(vY - vBaseY), 0.035);
+        float dBase = abs(vY - vBaseY);
+        float baseCore = 1.0 - smoothstep(0.0, fwBase * 2.4 + 0.055, dBase);
+        float baseGlow = exp(-dBase * dBase * 16.0);
+        col += vec3(0.76, 0.35, 1.10) * (baseCore * 1.10 + baseGlow * 0.44);
+
+        // Subtle bright surface rim
+        float dTop = abs(vY - vTopY);
+        float topRim = 1.0 - smoothstep(0.0, max(fwidth(vTopY - vY), 0.03) * 2.2 + 0.04, dTop);
+        col = mix(col, vec3(0.95, 0.86, 0.58), topRim * 0.72);
+
+        col = linearToSrgb(acesFilm(col));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  const sliceWallMesh = new THREE.Mesh(sliceWallGeo, sliceWallMat);
+  sliceWallMesh.visible = false;
+  sliceWallMesh.renderOrder = 4;
+  scene.add(sliceWallMesh);
+
+  function updateSliceWallGeometry() {
+    if (cutawaySlice <= 0) {
+      sliceWallMesh.visible = false;
+      return;
+    }
+    sliceWallMesh.visible = true;
+    const clipZ = computeClipZ(cutawaySlice);
+    const vFromNorth = clipZ / WORLD_D + 0.5;
+    const clipV = clamp(1.0 - vFromNorth, 0, 1);
+    const clipLat = bounds.north - vFromNorth * (bounds.north - bounds.south);
+    sliceWallMat.uniforms.uClipV.value = clipV;
+
+    for (let c = 0; c <= SLICE_COLS; c += 1) {
+      const u = c / SLICE_COLS;
+      const x = (u - 0.5) * WORLD_W;
+      const lng = bounds.west + u * (bounds.east - bounds.west);
+
+      const e = sampleHighResElevM(clipLat, lng);
+      const swlM = sampleGridBilinear(swlGrid, clipLat, lng);
+      const baseM = sampleGridBilinear(basementGrid, clipLat, lng);
+
+      const yTop = elevToY(e);
+      const ySwl = Math.min(yTop - 0.03, elevToY(e - swlM));
+      const yBase = Math.min(ySwl - 0.05, elevToY(e - baseM));
+      const yBot = Math.min(yBase - 0.35, elevToY(Math.min(e - baseM - 250, -600)));
+      const rowYs = [yTop, ySwl, yBase, yBot];
+
+      for (let r = 0; r < SLICE_ROWS; r += 1) {
+        const idx = r * (SLICE_COLS + 1) + c;
+        const p3 = idx * 3;
+        slicePosArr[p3] = x;
+        slicePosArr[p3 + 1] = rowYs[r];
+        slicePosArr[p3 + 2] = clipZ;
+
+        const p4 = idx * 4;
+        sliceMetaArr[p4] = u;
+        sliceMetaArr[p4 + 1] = yTop;
+        sliceMetaArr[p4 + 2] = ySwl;
+        sliceMetaArr[p4 + 3] = yBase;
+      }
+    }
+    sliceWallGeo.getAttribute('position').needsUpdate = true;
+    sliceWallGeo.getAttribute('aMeta').needsUpdate = true;
+    sliceWallGeo.computeBoundingSphere();
+  }
+
+  // -------------------------------------------------------------------------
+  // 8. Calibrated Boreholes & Vertical Subsurface Shafts (68 wells)
+  // -------------------------------------------------------------------------
   const boreholesGroup = new THREE.Group();
   const bhRecords = (vectorsData?.features || [])
     .filter((f) => f?.properties?.feature_type === 'borehole')
@@ -478,19 +1459,18 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
       const p = f.properties || {};
       const lat = Number(c[1]);
       const lng = Number(c[0]);
-      const surfElev = sampleElevM(lat, lng);
       const depthM = Number(p.depth_m) || 120;
       const swlM = Number(p.swl_m) || 40;
       const yHr = Number(p.yield_m3_hr) || 0;
       const color = yHr > 40 ? 0x10b981 : yHr >= 15 ? 0x06b6d4 : yHr >= 5 ? 0xf59e0b : 0xf43f5e;
-      return { lat, lng, surfElev, depthM, swlM, color };
+      return { lat, lng, surfElev: 0, depthM, swlM, color };
     })
     .filter((b) => Number.isFinite(b.lat) && Number.isFinite(b.lng));
 
   const shaftGeo = new THREE.BufferGeometry();
   const shaftVerts = new Float32Array(bhRecords.length * 6);
-  const collarDotGeo = new THREE.SphereGeometry(0.28, 10, 10);
-  const swlDotGeo = new THREE.SphereGeometry(0.20, 8, 8);
+  const collarDotGeo = new THREE.SphereGeometry(0.28, 12, 12);
+  const swlDotGeo = new THREE.SphereGeometry(0.22, 10, 10);
   const swlDotMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
 
   const collarMeshes = [];
@@ -504,22 +1484,163 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
   }
   const shaftLines = new THREE.LineSegments(
     shaftGeo,
-    new THREE.LineBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.72 })
+    new THREE.LineBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.78 })
   );
+  shaftLines.renderOrder = 5;
   boreholesGroup.add(shaftLines);
   scene.add(boreholesGroup);
 
-  // F. Major City Sprites
+  function updateBoreholesGeometry() {
+    for (let i = 0; i < bhRecords.length; i += 1) {
+      const bh = bhRecords[i];
+      bh.surfElev = sampleHighResElevM(bh.lat, bh.lng);
+      const { x, z } = latLngToWorld(bh.lat, bh.lng);
+      const yTop = elevToY(bh.surfElev);
+      const yBot = elevToY(bh.surfElev - bh.depthM);
+      const ySwl = elevToY(bh.surfElev - bh.swlM);
+      const p = i * 6;
+      shaftVerts[p] = x; shaftVerts[p + 1] = yTop; shaftVerts[p + 2] = z;
+      shaftVerts[p + 3] = x; shaftVerts[p + 4] = yBot; shaftVerts[p + 5] = z;
+      collarMeshes[i].mesh.position.set(x, yTop + 0.24, z);
+      swlMeshes[i].mesh.position.set(x, ySwl, z);
+    }
+    shaftGeo.setAttribute('position', new THREE.BufferAttribute(shaftVerts, 3));
+    shaftGeo.getAttribute('position').needsUpdate = true;
+    shaftGeo.computeBoundingSphere();
+  }
+
+  // -------------------------------------------------------------------------
+  // 9. High-DPI Peak & City Labels (512x128) + Pin Leaders
+  // -------------------------------------------------------------------------
   const labelsGroup = new THREE.Group();
-  const labelItems = CITY_LABELS.map((city) => {
-    const sprite = createLabelSprite(city.name);
-    const surfElev = sampleElevM(city.lat, city.lng);
-    labelsGroup.add(sprite);
-    return { sprite, lat: city.lat, lng: city.lng, surfElev };
+  const labelPinMat = new THREE.LineBasicMaterial({
+    color: 0xfbbf24,
+    transparent: true,
+    opacity: 0.85,
   });
+  const cityPinMat = new THREE.LineBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.65,
+  });
+
+  const labelItems = [];
+
+  for (const peak of PEAK_SEEDS) {
+    const badge = createBadgeSprite(peak.name, '-- m', true);
+    const pinGeo = new THREE.BufferGeometry();
+    pinGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+    const pinLine = new THREE.Line(pinGeo, labelPinMat);
+    pinLine.renderOrder = 19;
+    labelsGroup.add(badge.sprite, pinLine);
+    labelItems.push({
+      ...badge,
+      isPeak: true,
+      seedLat: peak.lat,
+      seedLng: peak.lng,
+      searchRadiusDeg: peak.searchRadiusDeg,
+      key: peak.key,
+      name: peak.name,
+      lat: peak.lat,
+      lng: peak.lng,
+      surfElev: 0,
+      pinGeo,
+      pinLine,
+    });
+  }
+
+  for (const city of CITY_LABELS) {
+    const badge = createBadgeSprite(city.name, '-- m', false);
+    const pinGeo = new THREE.BufferGeometry();
+    pinGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+    const pinLine = new THREE.Line(pinGeo, cityPinMat);
+    pinLine.renderOrder = 18;
+    labelsGroup.add(badge.sprite, pinLine);
+    labelItems.push({
+      ...badge,
+      isPeak: false,
+      name: city.name,
+      lat: city.lat,
+      lng: city.lng,
+      surfElev: 0,
+      pinGeo,
+      pinLine,
+    });
+  }
   scene.add(labelsGroup);
 
-  // G. Active Site Selection Beacon
+  function findLocalPeakLatLng(seedLat, seedLng, radiusDeg) {
+    if (!highResElevM || demW <= 1 || demH <= 1) {
+      return { lat: seedLat, lng: seedLng, elevM: sampleHighResElevM(seedLat, seedLng) };
+    }
+    const rMin = clamp(Math.floor(((bounds.north - (seedLat + radiusDeg)) / (bounds.north - bounds.south)) * (demH - 1)), 0, demH - 1);
+    const rMax = clamp(Math.ceil(((bounds.north - (seedLat - radiusDeg)) / (bounds.north - bounds.south)) * (demH - 1)), 0, demH - 1);
+    const cMin = clamp(Math.floor((((seedLng - radiusDeg) - bounds.west) / (bounds.east - bounds.west)) * (demW - 1)), 0, demW - 1);
+    const cMax = clamp(Math.ceil((((seedLng + radiusDeg) - bounds.west) / (bounds.east - bounds.west)) * (demW - 1)), 0, demW - 1);
+
+    let bestVal = -Infinity;
+    let bestR = Math.round(0.5 * (rMin + rMax));
+    let bestC = Math.round(0.5 * (cMin + cMax));
+    for (let r = rMin; r <= rMax; r += 1) {
+      for (let c = cMin; c <= cMax; c += 1) {
+        const idx = r * demW + c;
+        if (highResMask && highResMask[idx] < 128) continue;
+        const val = highResElevM[idx];
+        if (val > bestVal) {
+          bestVal = val;
+          bestR = r;
+          bestC = c;
+        }
+      }
+    }
+    const lat = bounds.north - (bestR / (demH - 1)) * (bounds.north - bounds.south);
+    const lng = bounds.west + (bestC / (demW - 1)) * (bounds.east - bounds.west);
+    return { lat, lng, elevM: bestVal > -Infinity ? bestVal : sampleHighResElevM(seedLat, seedLng) };
+  }
+
+  function updateLabels(refreshText = false) {
+    const clipZ = computeClipZ(cutawaySlice);
+    for (const item of labelItems) {
+      if (refreshText && item.isPeak) {
+        if (item.key === 'shimbiris' && metaData?.shimbiris_peak?.elev_m) {
+          item.lat = Number(metaData.shimbiris_peak.lat) || item.seedLat;
+          item.lng = Number(metaData.shimbiris_peak.lng) || item.seedLng;
+          item.surfElev = Number(metaData.shimbiris_peak.elev_m);
+        } else {
+          const found = findLocalPeakLatLng(item.seedLat, item.seedLng, item.searchRadiusDeg);
+          item.lat = found.lat;
+          item.lng = found.lng;
+          item.surfElev = found.elevM;
+        }
+      } else if (refreshText) {
+        item.surfElev = sampleHighResElevM(item.lat, item.lng);
+      }
+
+      if (refreshText) {
+        const elevLabel = `${Math.round(item.surfElev).toLocaleString('en-US')} m`;
+        redrawBadgeSprite(item, item.name, elevLabel, item.isPeak);
+      }
+
+      const { x, z } = latLngToWorld(item.lat, item.lng);
+      const ySurf = elevToY(item.surfElev);
+      const stemH = item.isPeak ? 3.1 : 2.1;
+      const ySprite = ySurf + stemH + 0.65;
+
+      const hiddenBySlice = cutawaySlice > 0 && z > clipZ;
+      item.sprite.visible = !hiddenBySlice;
+      item.pinLine.visible = !hiddenBySlice;
+
+      item.sprite.position.set(x, ySprite, z);
+      const pinPos = item.pinGeo.getAttribute('position').array;
+      pinPos[0] = x; pinPos[1] = ySurf; pinPos[2] = z;
+      pinPos[3] = x; pinPos[4] = ySurf + stemH; pinPos[5] = z;
+      item.pinGeo.getAttribute('position').needsUpdate = true;
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 10. Active Site Selection Beacon
+  // -------------------------------------------------------------------------
   const beaconGroup = new THREE.Group();
   const beaconPinMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
   const beaconRingMat = new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide });
@@ -531,133 +1652,309 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
   beaconGroup.visible = false;
   scene.add(beaconGroup);
 
-  function updateHeightsForExag(exag) {
-    currentExag = exag;
+  function selectPointMarker(lat, lng) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    activePoint = { lat, lng };
+    const { x, z } = latLngToWorld(lat, lng);
+    const y = elevToY(sampleHighResElevM(lat, lng));
+    beaconGroup.position.set(x, y, z);
+    beaconPole.position.y = 2.25;
+    beaconHead.position.y = 4.65;
+    beaconRing.position.y = 0.2;
+    beaconGroup.visible = !(cutawaySlice > 0 && z > computeClipZ(cutawaySlice));
+  }
 
-    terrainGeo.getAttribute('position').array.set(buildSurfacePositions((i) => elev[i] || 0, exag));
-    terrainGeo.getAttribute('position').needsUpdate = true;
-    terrainGeo.computeVertexNormals();
+  // -------------------------------------------------------------------------
+  // 11. Fast CPU-Displaced Picking Proxy (192 x 168)
+  // -------------------------------------------------------------------------
+  const PICK_SEGS_W = 191;
+  const PICK_SEGS_D = 167;
+  const pickingGeo = new THREE.PlaneGeometry(WORLD_W, WORLD_D, PICK_SEGS_W, PICK_SEGS_D);
+  pickingGeo.rotateX(-Math.PI / 2);
+  const pickingMesh = new THREE.Mesh(
+    pickingGeo,
+    new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
+  );
+  pickingMesh.updateMatrixWorld(true);
 
-    waterTableGeo.getAttribute('position').array.set(
-      buildSurfacePositions((i) => (elev[i] || 0) - (swl[i] || 0), exag)
-    );
-    waterTableGeo.getAttribute('position').needsUpdate = true;
-    waterTableGeo.computeVertexNormals();
-
-    basementGeo.getAttribute('position').array.set(
-      buildSurfacePositions((i) => (elev[i] || 0) - (basementDepth[i] || 0), exag)
-    );
-    basementGeo.getAttribute('position').needsUpdate = true;
-    basementGeo.computeVertexNormals();
-
-    updateSkirtGeometry(exag);
-
-    // Update 68 borehole shafts, surface collars, and SWL nodes
-    for (let i = 0; i < bhRecords.length; i += 1) {
-      const bh = bhRecords[i];
-      const { x, z } = latLngToWorld(bh.lat, bh.lng);
-      const yTop = elevToY(bh.surfElev, exag);
-      const yBot = elevToY(bh.surfElev - bh.depthM, exag);
-      const ySwl = elevToY(bh.surfElev - bh.swlM, exag);
-      const p = i * 6;
-      shaftVerts[p] = x; shaftVerts[p + 1] = yTop; shaftVerts[p + 2] = z;
-      shaftVerts[p + 3] = x; shaftVerts[p + 4] = yBot; shaftVerts[p + 5] = z;
-      collarMeshes[i].mesh.position.set(x, yTop + 0.25, z);
-      swlMeshes[i].mesh.position.set(x, ySwl, z);
+  function updatePickingProxy() {
+    const pos = pickingGeo.getAttribute('position');
+    const arr = pos.array;
+    for (let i = 0; i < pos.count; i += 1) {
+      const p = i * 3;
+      const x = arr[p];
+      const z = arr[p + 2];
+      const { lat, lng } = worldToLatLng(x, z);
+      arr[p + 1] = elevToY(sampleHighResElevM(lat, lng));
     }
-    shaftGeo.setAttribute('position', new THREE.BufferAttribute(shaftVerts, 3));
-    shaftGeo.getAttribute('position').needsUpdate = true;
+    pos.needsUpdate = true;
+    pickingGeo.computeBoundingBox();
+    pickingGeo.computeBoundingSphere();
+  }
 
-    for (const item of labelItems) {
-      const { x, z } = latLngToWorld(item.lat, item.lng);
-      item.sprite.position.set(x, elevToY(item.surfElev, exag) + 2.3, z);
-    }
-
+  function updateAllDynamicGeometries(refreshLabelText = false) {
+    updateBordersGeometry();
+    updateSkirtGeometry();
+    updateSliceWallGeometry();
+    updateBoreholesGeometry();
+    updateLabels(refreshLabelText);
+    updatePickingProxy();
     if (activePoint) {
       selectPointMarker(activePoint.lat, activePoint.lng);
     }
   }
 
-  function selectPointMarker(lat, lng) {
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-    activePoint = { lat, lng };
-    const { x, z } = latLngToWorld(lat, lng);
-    const y = elevToY(sampleElevM(lat, lng), currentExag);
-    beaconGroup.position.set(x, y, z);
-    beaconPole.position.y = 2.25;
-    beaconHead.position.y = 4.65;
-    beaconRing.position.y = 0.2;
-    beaconGroup.visible = true;
-  }
-
-  // Initial sync of borehole shafts & city labels
-  updateHeightsForExag(currentExag);
+  // Initial sync using fallback DEM until high-res textures finish loading
+  rebuildPerimeterSkirtSegments();
+  updateAllDynamicGeometries(true);
 
   // -------------------------------------------------------------------------
-  // Raycasting Click/Tap on 3D Terrain
+  // 12. Async High-Res Asset Loading & CPU Decode
+  // -------------------------------------------------------------------------
+  function decodeDemImage(img) {
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, w, h);
+    const pixels = ctx.getImageData(0, 0, w, h).data;
+    const arr = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i += 1) {
+      const p = i * 4;
+      arr[i] = (pixels[p] * 256.0 + pixels[p + 1] + pixels[p + 2] / 256.0) - 32768.0;
+    }
+    return { w, h, arr };
+  }
+
+  function decodeMaskImage(img) {
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, w, h);
+    const pixels = ctx.getImageData(0, 0, w, h).data;
+    const arr = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i += 1) {
+      arr[i] = pixels[i * 4];
+    }
+    return { w, h, arr };
+  }
+
+  (async function loadHighResAssets() {
+    const [demRes, maskRes, satRes, metaRes] = await Promise.allSettled([
+      loadImage(DEM_URL),
+      loadImage(MASK_AO_URL),
+      loadImage(SAT_URL),
+      fetch(META_URL).then((r) => (r.ok ? r.json() : null)),
+    ]);
+
+    if (isDestroyed) return;
+
+    if (metaRes.status === 'fulfilled' && metaRes.value) {
+      metaData = metaRes.value;
+    }
+
+    if (demRes.status === 'fulfilled') {
+      const demImg = demRes.value;
+      const decoded = decodeDemImage(demImg);
+      demW = decoded.w;
+      demH = decoded.h;
+      highResElevM = decoded.arr;
+
+      const prevDemTex = demTex;
+      demTex = new THREE.Texture(demImg);
+      demTex.flipY = true;
+      demTex.colorSpace = THREE.NoColorSpace;
+      demTex.minFilter = THREE.NearestFilter;
+      demTex.magFilter = THREE.NearestFilter;
+      demTex.generateMipmaps = false;
+      demTex.wrapS = THREE.ClampToEdgeWrapping;
+      demTex.wrapT = THREE.ClampToEdgeWrapping;
+      demTex.needsUpdate = true;
+
+      sharedUniforms.uDemTex.value = demTex;
+      sharedUniforms.uDemSize.value.set(demW, demH);
+      sharedUniforms.uMetersPerTexel.value.set((spanXKm * 1000) / demW, (spanZKm * 1000) / demH);
+      prevDemTex.dispose();
+    } else {
+      console.warn('[Hydro3D] High-res DEM load failed, using grid fallback:', demRes.reason);
+    }
+
+    if (maskRes.status === 'fulfilled') {
+      const maskImg = maskRes.value;
+      const decodedMask = decodeMaskImage(maskImg);
+      highResMask = decodedMask.arr;
+
+      const prevMaskTex = maskAoTex;
+      maskAoTex = new THREE.Texture(maskImg);
+      maskAoTex.flipY = true;
+      maskAoTex.colorSpace = THREE.NoColorSpace;
+      maskAoTex.minFilter = THREE.LinearFilter;
+      maskAoTex.magFilter = THREE.LinearFilter;
+      maskAoTex.generateMipmaps = false;
+      maskAoTex.wrapS = THREE.ClampToEdgeWrapping;
+      maskAoTex.wrapT = THREE.ClampToEdgeWrapping;
+      maskAoTex.needsUpdate = true;
+
+      sharedUniforms.uMaskAoTex.value = maskAoTex;
+      prevMaskTex.dispose();
+    } else {
+      console.warn('[Hydro3D] High-res mask/AO load failed, using grid fallback:', maskRes.reason);
+    }
+
+    if (satRes.status === 'fulfilled') {
+      const satImg = satRes.value;
+      const prevSatTex = satTex;
+      satTex = new THREE.Texture(satImg);
+      satTex.flipY = true;
+      satTex.colorSpace = THREE.SRGBColorSpace;
+      satTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      satTex.minFilter = THREE.LinearMipmapLinearFilter;
+      satTex.magFilter = THREE.LinearFilter;
+      satTex.generateMipmaps = true;
+      satTex.wrapS = THREE.ClampToEdgeWrapping;
+      satTex.wrapT = THREE.ClampToEdgeWrapping;
+      satTex.needsUpdate = true;
+
+      hasSatTex = 1.0;
+      sharedUniforms.uSatTex.value = satTex;
+      sharedUniforms.uHasSatTex.value = 1.0;
+      prevSatTex.dispose();
+    } else {
+      console.warn('[Hydro3D] High-res satellite imagery load failed, using hypsometric fallback:', satRes.reason);
+    }
+
+    rebuildPerimeterSkirtSegments();
+    updateAllDynamicGeometries(true);
+    assetsSettled = true;
+
+    if (isVisible) {
+      renderer.render(scene, camera);
+      if (!readyResolved) {
+        readyResolved = true;
+        resolveReady?.();
+      }
+    }
+  })();
+
+  // -------------------------------------------------------------------------
+  // 13. Raycasting Click & Throttled Hover
   // -------------------------------------------------------------------------
   const raycaster = new THREE.Raycaster();
   const pointerNdc = new THREE.Vector2();
   let downPos = null;
+  let isPointerDown = false;
+  let lastHoverMs = 0;
 
-  renderer.domElement.addEventListener('pointerdown', (e) => {
+  function pickTerrainAtClientXY(clientX, clientY) {
+    const rect = renderer.domElement.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+    raycaster.setFromCamera(pointerNdc, camera);
+    const hits = raycaster.intersectObject(pickingMesh, false);
+    if (!hits.length) return null;
+
+    const clipZ = computeClipZ(cutawaySlice);
+    for (const hit of hits) {
+      const pt = hit.point;
+      if (cutawaySlice > 0 && pt.z > clipZ) continue;
+      const { lat, lng } = worldToLatLng(pt.x, pt.z);
+      const maskVal = sampleHighResMask(lat, lng);
+      if (maskVal < 82) continue; // ~0.32 * 255
+      const elevM = sampleHighResElevM(lat, lng);
+      return { lat, lng, elevM, inBounds: true };
+    }
+    return null;
+  }
+
+  function onPointerDown(e) {
+    isPointerDown = true;
     downPos = { x: e.clientX, y: e.clientY };
-  });
+  }
 
-  renderer.domElement.addEventListener('pointerup', (e) => {
-    if (!downPos || !isVisible) return;
+  function onPointerMove(e) {
+    if (!isVisible || isPointerDown) return;
+    const now = performance.now();
+    if (now - lastHoverMs < 45) return;
+    lastHoverMs = now;
+    if (typeof callbacks.onHoverPoint !== 'function') return;
+    const picked = pickTerrainAtClientXY(e.clientX, e.clientY);
+    if (picked) {
+      callbacks.onHoverPoint(picked);
+    }
+  }
+
+  function onPointerUp(e) {
+    isPointerDown = false;
+    if (!downPos || !isVisible) {
+      downPos = null;
+      return;
+    }
     const distPx = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
     downPos = null;
     if (distPx > 6) return;
 
-    const rect = renderer.domElement.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    const picked = pickTerrainAtClientXY(e.clientX, e.clientY);
+    if (!picked) return;
+    selectPointMarker(picked.lat, picked.lng);
+    callbacks.onSelectPoint?.(picked.lat, picked.lng);
+  }
 
-    raycaster.setFromCamera(pointerNdc, camera);
-    const hits = raycaster.intersectObject(terrainMesh, false);
-    if (!hits.length) return;
-    const pt = hits[0].point;
-    const { lat, lng } = worldToLatLng(pt.x, pt.z);
-    selectPointMarker(lat, lng);
-    callbacks.onSelectPoint?.(lat, lng);
-  });
+  renderer.domElement.addEventListener('pointerdown', onPointerDown);
+  renderer.domElement.addEventListener('pointermove', onPointerMove);
+  renderer.domElement.addEventListener('pointerup', onPointerUp);
 
   // -------------------------------------------------------------------------
-  // Smooth Camera Focus & Animation Loop
+  // 14. Smooth Camera Presets & Animation Loop
   // -------------------------------------------------------------------------
-  function startCameraTween(toTarget, toPos, durationMs = 700) {
+  function applyCameraPose(target, pos, immediate = false) {
+    if (immediate) {
+      cameraAnim = null;
+      controls.target.copy(target);
+      camera.position.copy(pos);
+      controls.update();
+      return;
+    }
     cameraAnim = {
       startMs: performance.now(),
-      durationMs,
+      durationMs: 750,
       fromTarget: controls.target.clone(),
       fromPos: camera.position.clone(),
-      toTarget,
-      toPos,
+      toTarget: target,
+      toPos: pos,
     };
   }
 
-  function focusLatLng(lat, lng, dist = 25) {
+  function focusLatLng(lat, lng, dist = 25, immediate = false) {
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
     const { x, z } = latLngToWorld(lat, lng);
-    const y = elevToY(sampleElevM(lat, lng), currentExag);
+    const y = elevToY(sampleHighResElevM(lat, lng));
     const target = new THREE.Vector3(x, y, z);
     const pos = new THREE.Vector3(x - dist * 0.25, y + dist * 0.72, z + dist * 0.92);
-    startCameraTween(target, pos, 750);
+    applyCameraPose(target, pos, Boolean(immediate));
   }
 
-  function fitAll() {
-    startCameraTween(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 52, 74), 750);
+  function fitAll(immediate = false) {
+    applyCameraPose(
+      new THREE.Vector3(0, 0.5, 0),
+      new THREE.Vector3(0, 50, 74),
+      Boolean(immediate)
+    );
   }
 
-  function focusPreset(key) {
+  function focusPreset(key, immediate = false) {
     const preset = CAMERA_PRESETS[key];
     if (!preset || preset.mode === 'all') {
-      fitAll();
+      fitAll(immediate);
       return;
     }
-    focusLatLng(preset.lat, preset.lng, preset.dist || 24);
+    focusLatLng(preset.lat, preset.lng, preset.dist || 24, immediate);
   }
 
   function resize() {
@@ -675,15 +1972,18 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
     });
     resizeObserver.observe(containerEl);
   }
-  window.addEventListener('resize', () => {
+  const onWindowResize = () => {
     if (isVisible) resize();
-  });
+  };
+  window.addEventListener('resize', onWindowResize);
 
   function renderFrame(now) {
-    if (!isVisible) {
+    if (!isVisible || isDestroyed) {
       rafId = null;
       return;
     }
+    sharedUniforms.uTime.value = now * 0.001;
+
     if (cameraAnim) {
       const t = clamp((now - cameraAnim.startMs) / cameraAnim.durationMs, 0, 1);
       const eased = 1 - (1 - t) ** 3;
@@ -691,13 +1991,40 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
       camera.position.lerpVectors(cameraAnim.fromPos, cameraAnim.toPos, eased);
       if (t >= 1) cameraAnim = null;
     }
+
     if (beaconGroup.visible) {
       const pulse = 1 + 0.18 * Math.sin(now * 0.005);
       beaconRing.scale.set(pulse, pulse, 1);
     }
+
     controls.update();
     renderer.render(scene, camera);
+
+    if (assetsSettled && !readyResolved) {
+      readyResolved = true;
+      resolveReady?.();
+    }
+
     rafId = requestAnimationFrame(renderFrame);
+  }
+
+  function syncTerrainMaterialFlags() {
+    const isXray = currentOpacity < 0.99;
+    const needDouble = isXray || cutawaySlice > 0;
+    const nextSide = needDouble ? THREE.DoubleSide : THREE.FrontSide;
+    const nextTransparent = isXray;
+    const nextDepthWrite = !isXray;
+
+    if (
+      terrainMat.transparent !== nextTransparent ||
+      terrainMat.depthWrite !== nextDepthWrite ||
+      terrainMat.side !== nextSide
+    ) {
+      terrainMat.transparent = nextTransparent;
+      terrainMat.depthWrite = nextDepthWrite;
+      terrainMat.side = nextSide;
+      terrainMat.needsUpdate = true;
+    }
   }
 
   function setVisible(visible) {
@@ -717,23 +2044,53 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
     waterTable: waterTableMesh,
     basement: basementMesh,
     boreholes: boreholesGroup,
+    borders: bordersLines,
     skirt: skirtMesh,
     labels: labelsGroup,
   };
 
   return {
     setVisible,
+    whenReady() {
+      return readyPromise;
+    },
     setSurfaceDrape(mode) {
-      updateTerrainColors(mode);
+      const valid = Object.prototype.hasOwnProperty.call(DRAPE_MODE_INDEX, mode) ? mode : 'satellite';
+      currentDrape = valid;
+      sharedUniforms.uDrapeMode.value = DRAPE_MODE_INDEX[valid];
+    },
+    setContoursEnabled(enabled) {
+      contoursEnabled = Boolean(enabled);
+      sharedUniforms.uContoursEnabled.value = contoursEnabled ? 1.0 : 0.0;
+    },
+    setContourInterval(meters) {
+      const m = Number(meters);
+      contourInterval = [50, 100, 200, 500].includes(m) ? m : 100;
+      sharedUniforms.uContourInterval.value = contourInterval;
+    },
+    setCutawaySlice(pct) {
+      const val = clamp(Number(pct) || 0, 0, 85);
+      cutawaySlice = val;
+      sharedUniforms.uClipEnabled.value = val > 0 ? 1.0 : 0.0;
+      sharedUniforms.uClipZ.value = computeClipZ(val);
+      syncTerrainMaterialFlags();
+      updateSliceWallGeometry();
+      updateLabels(false);
+      if (activePoint) {
+        selectPointMarker(activePoint.lat, activePoint.lng);
+      }
     },
     setExaggeration(exag) {
-      const val = clamp(Number(exag) || 45, 5, 120);
-      updateHeightsForExag(val);
+      const val = clamp(Number(exag) || 30, 5, 75);
+      currentExag = val;
+      sharedUniforms.uElevScale.value = BASE_Y_PER_M * val;
+      sharedUniforms.uNormalReliefScale.value = val;
+      updateAllDynamicGeometries(false);
     },
     setTerrainOpacity(opacity) {
-      currentOpacity = clamp(Number(opacity), 0.1, 1.0);
-      terrainMat.opacity = currentOpacity;
-      terrainMat.needsUpdate = true;
+      currentOpacity = clamp(Number(opacity), 0.2, 1.0);
+      sharedUniforms.uOpacity.value = currentOpacity;
+      syncTerrainMaterialFlags();
     },
     setLayerVisibility(key, visible) {
       const obj = layerMap[key];
@@ -744,8 +2101,50 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
     fitAll,
     selectPointMarker,
     destroy() {
+      isDestroyed = true;
       setVisible(false);
       resizeObserver?.disconnect();
+      window.removeEventListener('resize', onWindowResize);
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointermove', onPointerMove);
+      renderer.domElement.removeEventListener('pointerup', onPointerUp);
+
+      for (const item of labelItems) {
+        item.pinGeo.dispose();
+        item.tex.dispose();
+        item.mat.dispose();
+      }
+      labelPinMat.dispose();
+      cityPinMat.dispose();
+
+      skyGeo.dispose();
+      skyMat.dispose();
+      oceanGeo.dispose();
+      oceanMat.dispose();
+      terrainGeo.dispose();
+      terrainMat.dispose();
+      waterTableMesh.geometry.dispose();
+      waterTableMesh.material.dispose();
+      basementMesh.geometry.dispose();
+      basementMesh.material.dispose();
+      borderGeo.dispose();
+      borderMat.dispose();
+      skirtGeo.dispose();
+      skirtMat.dispose();
+      sliceWallGeo.dispose();
+      sliceWallMat.dispose();
+      shaftGeo.dispose();
+      collarDotGeo.dispose();
+      swlDotGeo.dispose();
+      swlDotMat.dispose();
+      pickingGeo.dispose();
+      pickingMesh.material.dispose();
+
+      demTex.dispose();
+      maskAoTex.dispose();
+      satTex.dispose();
+      hydroDataTex.dispose();
+
       controls.dispose();
       renderer.dispose();
     },

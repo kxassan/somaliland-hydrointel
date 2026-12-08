@@ -1,0 +1,20 @@
+{
+  "width": 1024,
+  "height": 896,
+  "sat_width": 1536,
+  "sat_height": 1344,
+  "bounds": {
+    "south": 4.25,
+    "north": 12.05,
+    "west": 42.65,
+    "east": 51.5
+  },
+  "encoding": "terrarium_rgb24",
+  "land_min_m": 0.0,
+  "land_max_m": 2384.79,
+  "shimbiris_peak": {
+    "lat": 10.734,
+    "lng": 47.2437,
+    "elev_m": 2384.79
+  }
+}

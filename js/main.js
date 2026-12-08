@@ -4,9 +4,9 @@
  * Leaflet map engine, and UI controller, and wires URL permalink state.
  */
 
-import { createHydroMath } from './hydro-math.js?v=20261208m5';
-import { createMapEngine } from './map-engine.js?v=20261208m5';
-import { createUIController } from './ui-controller.js?v=20261208m5';
+import { createHydroMath } from './hydro-math.js?v=20261208m6';
+import { createMapEngine } from './map-engine.js?v=20261208m6';
+import { createUIController } from './ui-controller.js?v=20261208m6';
 
 const DEFAULT_SITE = { lat: 9.71, lng: 44.08 }; // Geed Deeble Wellfield (Hargeisa)
 const DEFAULT_MODE = 'depth';
@@ -24,6 +24,9 @@ const VALID_MODES = new Set([
   'mag_anomaly',
   'basement_depth',
 ]);
+const VALID_3D_DRAPES = new Set(['satellite', 'elevation', 'swl', 'yield', 'watex']);
+const VALID_3D_CAMS = new Set(['all', 'hargeisa', 'erigavo', 'bosaso', 'dharoor', 'garowe']);
+const VALID_3D_INTERVALS = new Set([50, 100, 200, 500]);
 const DEFAULT_TRANSECT = { latA: 10.4396, lngA: 45.0143, latB: 8.85, lngB: 44.20 }; // Berbera -> Golis -> Hargeisa -> Hawd
 
 function parseUrlState() {
@@ -38,11 +41,44 @@ function parseUrlState() {
   const rawLat = parseFloat(getParam('lat'));
   const rawLng = parseFloat(getParam('lng'));
   const rawMode = getParam('mode');
+  const rawDrape = getParam('drape');
+  const rawCam = getParam('cam');
+  const rawSlice = parseFloat(getParam('slice'));
+  const rawContours = getParam('contours');
+  const rawInterval = parseInt(getParam('interval'), 10);
+  const rawExag = parseFloat(getParam('exag'));
+  const rawOpacity = parseFloat(getParam('opacity'));
+
+  let mode = DEFAULT_MODE;
+  if (rawMode === 'elevation_3d') {
+    mode = 'elevation_3d';
+  } else if (VALID_MODES.has(rawMode)) {
+    mode = rawMode;
+  }
+
+  let contours = null;
+  if (rawContours !== null) {
+    contours = !(rawContours === '0' || rawContours === 'false');
+  }
+
+  let opacity = null;
+  if (Number.isFinite(rawOpacity)) {
+    opacity = rawOpacity > 0 && rawOpacity <= 1
+      ? Math.round(rawOpacity * 100)
+      : Math.max(20, Math.min(100, Math.round(rawOpacity)));
+  }
 
   return {
     lat: Number.isFinite(rawLat) ? rawLat : null,
     lng: Number.isFinite(rawLng) ? rawLng : null,
-    mode: VALID_MODES.has(rawMode) ? rawMode : DEFAULT_MODE,
+    mode,
+    drape: VALID_3D_DRAPES.has(rawDrape) ? rawDrape : null,
+    cam: VALID_3D_CAMS.has(rawCam) ? rawCam : null,
+    slice: Number.isFinite(rawSlice) ? Math.max(0, Math.min(85, Math.round(rawSlice))) : null,
+    contours,
+    interval: VALID_3D_INTERVALS.has(rawInterval) ? rawInterval : null,
+    exag: Number.isFinite(rawExag) ? Math.max(5, Math.min(75, Math.round(rawExag))) : null,
+    opacity,
   };
 }
 
@@ -53,7 +89,7 @@ function syncUrlState({ lat, lng, mode }) {
       url.searchParams.set('lat', lat.toFixed(5));
       url.searchParams.set('lng', lng.toFixed(5));
     }
-    if (mode && VALID_MODES.has(mode)) {
+    if (mode && (VALID_MODES.has(mode) || mode === 'elevation_3d')) {
       url.searchParams.set('mode', mode);
     }
     window.history.replaceState(null, '', url.toString());
@@ -248,8 +284,14 @@ async function bootstrap() {
   }
 
   // Apply initial mode, select initial site, and populate initial cross-section
-  mapEngine.setMode(activeMode);
-  uiController.setModeUI(activeMode);
+  const is3dBoot = urlState.mode === 'elevation_3d';
+  if (is3dBoot) {
+    originalSetMode(DEFAULT_MODE);
+    uiController.setModeUI('elevation_3d');
+  } else {
+    mapEngine.setMode(activeMode);
+    uiController.setModeUI(activeMode);
+  }
 
   mapEngine.selectPoint(activeCoords.lat, activeCoords.lng);
   if (urlState.lat !== null && urlState.lng !== null && hydroMath.inBounds(urlState.lat, urlState.lng)) {
@@ -268,6 +310,10 @@ async function bootstrap() {
   uiController.renderTransect(initialTransect);
 
   hideLoadingOverlay();
+
+  if (is3dBoot) {
+    await uiController.apply3DParams(urlState);
+  }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
