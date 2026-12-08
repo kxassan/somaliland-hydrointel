@@ -11,7 +11,9 @@
       10.65
     ],
     "feature_count": 14,
-    "description": "Verified official, municipal, donor-funded, and community planned/under-construction road corridors north of Hargeisa."
+    "description": "Verified official, municipal, donor-funded, and community planned/under-construction road corridors north of Hargeisa.",
+    "geometry_source": "OpenStreetMap / OSRM road-snapped (verified at 200 m intervals against OSM natural=coastline & hydro_grid land mask)",
+    "updated_at": "2026-12-08"
   },
   "features": [
     {
@@ -20,44 +22,136 @@
         "type": "LineString",
         "coordinates": [
           [
-            44.1747,
-            9.5864
+            44.172889,
+            9.590071
           ],
           [
-            44.148,
-            9.591
+            44.168601,
+            9.592557
           ],
           [
-            44.1215,
-            9.5938
+            44.163548,
+            9.59513
           ],
           [
-            44.1146,
-            9.5932
+            44.154012,
+            9.599061
           ],
           [
-            44.091,
-            9.606
+            44.151935,
+            9.599499
           ],
           [
-            44.0642,
-            9.613
+            44.150687,
+            9.599586
           ],
           [
-            44.04,
-            9.612
+            44.148341,
+            9.599422
           ],
           [
-            44.018,
-            9.606
+            44.146086,
+            9.598799
           ],
           [
-            43.9965,
-            9.596
+            44.141537,
+            9.596304
           ],
           [
-            43.984,
-            9.578
+            44.139239,
+            9.594752
+          ],
+          [
+            44.135666,
+            9.592643
+          ],
+          [
+            44.133496,
+            9.591827
+          ],
+          [
+            44.130059,
+            9.591124
+          ],
+          [
+            44.128716,
+            9.591027
+          ],
+          [
+            44.120493,
+            9.591184
+          ],
+          [
+            44.117879,
+            9.591558
+          ],
+          [
+            44.115288,
+            9.592679
+          ],
+          [
+            44.113687,
+            9.593872
+          ],
+          [
+            44.111771,
+            9.595587
+          ],
+          [
+            44.108948,
+            9.597388
+          ],
+          [
+            44.107679,
+            9.59795
+          ],
+          [
+            44.105381,
+            9.598634
+          ],
+          [
+            44.099585,
+            9.599454
+          ],
+          [
+            44.092095,
+            9.600947
+          ],
+          [
+            44.081224,
+            9.601987
+          ],
+          [
+            44.064725,
+            9.602591
+          ],
+          [
+            44.039198,
+            9.604596
+          ],
+          [
+            44.022188,
+            9.605752
+          ],
+          [
+            43.998628,
+            9.605756
+          ],
+          [
+            43.998045,
+            9.605193
+          ],
+          [
+            43.997547,
+            9.595934
+          ],
+          [
+            43.996918,
+            9.588468
+          ],
+          [
+            43.997121,
+            9.562155
           ]
         ]
       },
@@ -67,19 +161,19 @@
         "name": "Hargeisa Northern Bypass (Road 200) & Halleeya Bridge",
         "somali_name": "Waddada Labada Boqol / Wareegga Waqooyiga Hargeysa",
         "status": "Under Construction",
-        "alignment_confidence": "High — documented alignment",
+        "alignment_confidence": "High \u2014 Direct OpenStreetMap Hargeisa Bypass alignment",
         "agency": "UK FCDO / TradeMark Africa (TMA) / Somaliland MoTRD & RDA",
-        "length_km": 22.5,
-        "haversine_km": 22.84,
-        "date_info": "May 2021 – 2023 baseline; Halleeya Bridge inspected Mar 2026",
+        "length_km": 24.7,
+        "haversine_km": 24.72,
+        "date_info": "May 2021 \u2013 2023 baseline; Halleeya Bridge inspected Mar 2026",
         "summary": "22.5 km northern freight bypass (OSM Way 1057924394) routing Berbera Corridor traffic from Halleeya Checkpoint north of Buur Naasa Hablood and northern districts to Shifo Hospital on the Tog Wajaale road; includes ongoing MoTRD/RDA Halleeya Bridge inspection and maintenance (Mar 2026).",
         "waypoints": [
-          "Halleeya Checkpoint (9.5864°N, 44.1747°E)",
-          "Buur Naasa Hablood North (9.5938°N, 44.1215°E)",
-          "Road 200 OSM Way 1057924394 (9.5932°N, 44.1146°E)",
-          "North of Cabaaye (9.6130°N, 44.0642°E)",
-          "Biyo Shiinaha Junction (9.6120°N, 44.0400°E)",
-          "Shifo Hospital / Western Junction (9.5960°N, 43.9965°E)"
+          "Halleeya Checkpoint (9.5864\u00b0N, 44.1747\u00b0E)",
+          "Buur Naasa Hablood North (9.5938\u00b0N, 44.1215\u00b0E)",
+          "Road 200 OSM Way 1057924394 (9.5932\u00b0N, 44.1146\u00b0E)",
+          "North of Cabaaye (9.6130\u00b0N, 44.0642\u00b0E)",
+          "Biyo Shiinaha Junction (9.6120\u00b0N, 44.0400\u00b0E)",
+          "Shifo Hospital / Western Junction (9.5960\u00b0N, 43.9965\u00b0E)"
         ],
         "sources": [
           "https://trademarkafrica.com/projects/hargeisa-bypass-road-construction/",
@@ -87,7 +181,8 @@
           "https://somaliconstructionreview.com/blog/hargeisa-bypass-the-completed-22-5-kilometre-construction-project",
           "https://so.somalilandnewsagency.com/blog/2026/03/25/wasiirka-gaadiidka-iyo-jidadka-oo-kormeeray-biriishka-halleeya/",
           "https://www.youtube.com/watch?v=M4xe0PHSTfg"
-        ]
+        ],
+        "geometry_source": "OpenStreetMap / OSRM road-snapped"
       }
     },
     {
@@ -96,48 +191,132 @@
         "type": "LineString",
         "coordinates": [
           [
-            44.1094,
-            9.5603
+            44.100405,
+            9.562167
           ],
           [
-            44.1006,
-            9.5622
+            44.100335,
+            9.562577
           ],
           [
-            44.0768,
-            9.5623
+            44.095432,
+            9.560835
           ],
           [
-            44.0696,
-            9.5729
+            44.093952,
+            9.560562
           ],
           [
-            44.0625,
-            9.5767
+            44.091334,
+            9.560413
           ],
           [
-            44.0575,
-            9.5775
+            44.087864,
+            9.560843
           ],
           [
-            44.05,
-            9.573
+            44.083704,
+            9.562184
           ],
           [
-            44.0358,
-            9.5679
+            44.081644,
+            9.562636
           ],
           [
-            44.0325,
-            9.5788
+            44.079316,
+            9.562676
           ],
           [
-            44.022,
-            9.5795
+            44.076894,
+            9.562194
           ],
           [
-            44.0131,
-            9.5767
+            44.076581,
+            9.562298
+          ],
+          [
+            44.07619,
+            9.563284
+          ],
+          [
+            44.072958,
+            9.562494
+          ],
+          [
+            44.070464,
+            9.569958
+          ],
+          [
+            44.067628,
+            9.579774
+          ],
+          [
+            44.065687,
+            9.579311
+          ],
+          [
+            44.065222,
+            9.582007
+          ],
+          [
+            44.056328,
+            9.58057
+          ],
+          [
+            44.048898,
+            9.579686
+          ],
+          [
+            44.047534,
+            9.579357
+          ],
+          [
+            44.047356,
+            9.579099
+          ],
+          [
+            44.046221,
+            9.579129
+          ],
+          [
+            44.044718,
+            9.578751
+          ],
+          [
+            44.039207,
+            9.57898
+          ],
+          [
+            44.038082,
+            9.578812
+          ],
+          [
+            44.030501,
+            9.578737
+          ],
+          [
+            44.025867,
+            9.578496
+          ],
+          [
+            44.025467,
+            9.578601
+          ],
+          [
+            44.016799,
+            9.578466
+          ],
+          [
+            44.013022,
+            9.578553
+          ],
+          [
+            44.012011,
+            9.578353
+          ],
+          [
+            44.012522,
+            9.576503
           ]
         ]
       },
@@ -147,23 +326,23 @@
         "name": "Road 150 Northern Transit Arterial Upgrade",
         "somali_name": "Waddada 150-ka (Waddada Taransidka ee 150-ka)",
         "status": "Planned / Master Plan",
-        "alignment_confidence": "High — documented alignment",
+        "alignment_confidence": "High \u2014 OSM road-snapped alignment",
         "agency": "Hargeisa Municipality / World Bank SURP-II / NAGAAD / UNOPS",
-        "length_km": 13.0,
-        "haversine_km": 12.52,
-        "date_info": "Announced Sep 2024 ($19M); World Bank/UNOPS field assessment Sep–Nov 2026",
+        "length_km": 11.8,
+        "haversine_km": 11.84,
+        "date_info": "Announced Sep 2024 ($19M); World Bank/UNOPS field assessment Sep\u2013Nov 2026",
         "summary": "13 km east-west northern urban arterial (OSM Way 285133529) crossing Ma'alin Haroun, Gacan Libaax, 26 June, and Ibrahim Koodbuur between Shiraaqle/Kaah Hotel and Buurta Kala Jeexan/Grand Hadi Hotel via New Hargeisa, Idaacadda, Xero Awr, and Jigjiga Yar.",
         "waypoints": [
-          "Biyo Xidheenka East Edge (9.5603°N, 44.1094°E)",
-          "Shiraaqle / Kaah Hotel Area (9.5622°N, 44.1006°E)",
-          "New Hargeisa (9.5623°N, 44.0768°E)",
-          "Gacan Libaax / Daami (9.5729°N, 44.0696°E)",
-          "26 June / Idaacadda (9.5767°N, 44.0625°E)",
-          "Xawaadle (9.5775°N, 44.0575°E)",
-          "Xero Awr (9.5730°N, 44.0500°E)",
-          "Jigjiga Yar (9.5679°N, 44.0358°E)",
-          "Wadada 150 Ka OSM 285133529 (9.5788°N, 44.0325°E)",
-          "Buurta Kala Jeexan / Grand Hadi Area (9.5767°N, 44.0131°E)"
+          "Biyo Xidheenka East Edge (9.5603\u00b0N, 44.1094\u00b0E)",
+          "Shiraaqle / Kaah Hotel Area (9.5622\u00b0N, 44.1006\u00b0E)",
+          "New Hargeisa (9.5623\u00b0N, 44.0768\u00b0E)",
+          "Gacan Libaax / Daami (9.5729\u00b0N, 44.0696\u00b0E)",
+          "26 June / Idaacadda (9.5767\u00b0N, 44.0625\u00b0E)",
+          "Xawaadle (9.5775\u00b0N, 44.0575\u00b0E)",
+          "Xero Awr (9.5730\u00b0N, 44.0500\u00b0E)",
+          "Jigjiga Yar (9.5679\u00b0N, 44.0358\u00b0E)",
+          "Wadada 150 Ka OSM 285133529 (9.5788\u00b0N, 44.0325\u00b0E)",
+          "Buurta Kala Jeexan / Grand Hadi Area (9.5767\u00b0N, 44.0131\u00b0E)"
         ],
         "sources": [
           "https://www.somalilandstandard.com/hargeisa-municipality-to-upgrade-road-150-highway-to-the-tune-of-usd-19m/",
@@ -171,7 +350,8 @@
           "https://somaliconstructionreview.com/projects/hargeisa-road-150",
           "https://dawanmediagroup.com/mashaariic-cusub-oo-loo-qorsheeyay-waddada-150-ka-iyo-biriishyo-cusub-oo-hargeysa-laga-hirgelinayo/",
           "https://hadhwanaagnews.ca/articles/55162/Maayarka-Hargeysa-iyo-Wasiirka-Gaadiidka-oo-Bangiga-Adduunka-Kala-Hadlay-Dardargelinta-Mashaariicda-Waddooyinka"
-        ]
+        ],
+        "geometry_source": "OpenStreetMap / OSRM road-snapped"
       }
     },
     {
@@ -180,32 +360,96 @@
         "type": "LineString",
         "coordinates": [
           [
-            44.0606,
-            9.5631
+            44.060446,
+            9.563102
           ],
           [
-            44.0667,
-            9.5611
+            44.060435,
+            9.561328
           ],
           [
-            44.0768,
-            9.5623
+            44.063476,
+            9.5616
           ],
           [
-            44.0696,
-            9.5729
+            44.064632,
+            9.561428
           ],
           [
-            44.0625,
-            9.5767
+            44.064759,
+            9.561285
           ],
           [
-            44.05,
-            9.573
+            44.07021,
+            9.560964
           ],
           [
-            44.0467,
-            9.575
+            44.071026,
+            9.560658
+          ],
+          [
+            44.073366,
+            9.560801
+          ],
+          [
+            44.072958,
+            9.562494
+          ],
+          [
+            44.070464,
+            9.569958
+          ],
+          [
+            44.067972,
+            9.578619
+          ],
+          [
+            44.062558,
+            9.577289
+          ],
+          [
+            44.062302,
+            9.574075
+          ],
+          [
+            44.062421,
+            9.570929
+          ],
+          [
+            44.062198,
+            9.570705
+          ],
+          [
+            44.060303,
+            9.571543
+          ],
+          [
+            44.059503,
+            9.572202
+          ],
+          [
+            44.058981,
+            9.572913
+          ],
+          [
+            44.055393,
+            9.573089
+          ],
+          [
+            44.052527,
+            9.572987
+          ],
+          [
+            44.047403,
+            9.573155
+          ],
+          [
+            44.047391,
+            9.575428
+          ],
+          [
+            44.046194,
+            9.57546
           ]
         ]
       },
@@ -215,27 +459,28 @@
         "name": "Hargeisa Urban Roads & Bundaweyn ('Big Bridge') Phase 1 (NAGAAD / SURP-II)",
         "somali_name": "Mashruuca Waddooyinka Hargeysa & Biriishka Bundaweyn",
         "status": "Funded / Tendered",
-        "alignment_confidence": "Indicative — announced corridor",
+        "alignment_confidence": "Medium \u2014 OSM corridor following existing streets",
         "agency": "World Bank (P170922 SURP-II / NAGAAD) / UNOPS / Hargeisa-PIU",
-        "length_km": 23.0,
-        "haversine_km": 5.98,
+        "length_km": 7.2,
+        "haversine_km": 7.15,
         "date_info": "Aug 2026 USD 20M Phase 1 design agreement (23 km paved roads + bridge; 45 km master)",
         "summary": "USD 20M Phase 1 World Bank/UNOPS urban roads and Bundaweyn ('Big Bridge') crossing over Dooxa Hargeysa linking central Hargeisa northward into 26 June, Ibrahim Koodbuur, Gacan Libaax, and New Hargeisa. Polyline traces the primary ~6.0 km northern bridge-to-district spine of the 23 km citywide Phase 1 package.",
         "waypoints": [
-          "Bundaweyn / Biriishka Crossing (9.5631°N, 44.0606°E)",
-          "Hargeisa Center Approach (9.5611°N, 44.0667°E)",
-          "New Hargeisa Connector (9.5623°N, 44.0768°E)",
-          "Gacan Libaax / Daami (9.5729°N, 44.0696°E)",
-          "Idaacadda / 26 June (9.5767°N, 44.0625°E)",
-          "26 June Center (9.5730°N, 44.0500°E)",
-          "Ibrahim Koodbuur (9.5750°N, 44.0467°E)"
+          "Bundaweyn / Biriishka Crossing (9.5631\u00b0N, 44.0606\u00b0E)",
+          "Hargeisa Center Approach (9.5611\u00b0N, 44.0667\u00b0E)",
+          "New Hargeisa Connector (9.5623\u00b0N, 44.0768\u00b0E)",
+          "Gacan Libaax / Daami (9.5729\u00b0N, 44.0696\u00b0E)",
+          "Idaacadda / 26 June (9.5767\u00b0N, 44.0625\u00b0E)",
+          "26 June Center (9.5730\u00b0N, 44.0500\u00b0E)",
+          "Ibrahim Koodbuur (9.5750\u00b0N, 44.0467\u00b0E)"
         ],
         "sources": [
           "https://somaliconstructionreview.com/projects/hargeisa-roads-and-bundaweyn-bridge",
           "https://www.dawan.africa/news/somalia-announces-45km-road-project-in-hargeisa-backed-by-world-bank-unops",
           "https://www.hiiraan.com/news4/2026/Aug/205917/somalia_launches_20_million_road_project_in_hargeisa_under_world_bankbacked_program.aspx",
           "https://www.tendersgo.com/post/somalia-20m-hargeisa-road-project-world-bank-backed-3275"
-        ]
+        ],
+        "geometry_source": "OpenStreetMap / OSRM road-snapped"
       }
     },
     {
@@ -244,20 +489,136 @@
         "type": "LineString",
         "coordinates": [
           [
-            44.0226,
-            9.5457
+            44.022605,
+            9.545823
           ],
           [
-            44.0247,
-            9.5603
+            44.023701,
+            9.545874
           ],
           [
-            44.0414,
-            9.5601
+            44.023924,
+            9.547464
           ],
           [
-            44.0569,
-            9.565
+            44.02361,
+            9.553434
+          ],
+          [
+            44.024132,
+            9.553646
+          ],
+          [
+            44.024518,
+            9.554087
+          ],
+          [
+            44.024588,
+            9.554418
+          ],
+          [
+            44.024133,
+            9.56004
+          ],
+          [
+            44.029648,
+            9.560473
+          ],
+          [
+            44.029702,
+            9.56028
+          ],
+          [
+            44.030438,
+            9.560312
+          ],
+          [
+            44.031421,
+            9.559805
+          ],
+          [
+            44.031709,
+            9.559588
+          ],
+          [
+            44.031948,
+            9.558981
+          ],
+          [
+            44.036266,
+            9.559545
+          ],
+          [
+            44.036428,
+            9.556766
+          ],
+          [
+            44.038652,
+            9.556943
+          ],
+          [
+            44.039446,
+            9.557381
+          ],
+          [
+            44.04015,
+            9.55655
+          ],
+          [
+            44.040976,
+            9.556547
+          ],
+          [
+            44.041515,
+            9.556629
+          ],
+          [
+            44.041958,
+            9.556977
+          ],
+          [
+            44.042642,
+            9.557086
+          ],
+          [
+            44.04271,
+            9.557276
+          ],
+          [
+            44.043531,
+            9.557569
+          ],
+          [
+            44.04383,
+            9.558009
+          ],
+          [
+            44.046619,
+            9.559197
+          ],
+          [
+            44.048987,
+            9.559459
+          ],
+          [
+            44.058665,
+            9.56116
+          ],
+          [
+            44.058701,
+            9.563427
+          ],
+          [
+            44.057315,
+            9.563168
+          ],
+          [
+            44.057067,
+            9.563871
+          ],
+          [
+            44.057207,
+            9.564429
           ]
         ]
       },
@@ -267,24 +628,25 @@
         "name": "Boqol Jire Bridge (Gacma Dheere) & Valley Access Roads (SURP-II AF4)",
         "somali_name": "Biriishka Boqol Jire (Gacmo Dheere) iyo Waddooyinka Xaafadaha",
         "status": "Funded / Tendered",
-        "alignment_confidence": "Medium — verified waypoints corridor",
+        "alignment_confidence": "Medium \u2014 OSM corridor following existing streets",
         "agency": "World Bank (P170922 SURP-II AF4) / Hargeisa-PIU / UNOPS",
-        "length_km": 5.3,
-        "haversine_km": 5.26,
-        "date_info": "May 2025 – Mar 2026 ESF/UNGM Notice 316790; UNOPS design stage Nov 2026",
-        "summary": "Flood-resilient bridge/box-culvert and valley access corridor in NW/west-central Hargeisa linking Boqol Jire across the western wadi crossing (~9.5603°N, 44.0247°E) to State House Road and Gacma Dheere.",
+        "length_km": 6.6,
+        "haversine_km": 6.64,
+        "date_info": "May 2025 \u2013 Mar 2026 ESF/UNGM Notice 316790; UNOPS design stage Nov 2026",
+        "summary": "Flood-resilient bridge/box-culvert and valley access corridor in NW/west-central Hargeisa linking Boqol Jire across the western wadi crossing (~9.5603\u00b0N, 44.0247\u00b0E) to State House Road and Gacma Dheere.",
         "waypoints": [
-          "Boqol Jire (9.5457°N, 44.0226°E)",
-          "Boqol Jire Bridge Crossing (9.5603°N, 44.0247°E)",
-          "State House Road (9.5601°N, 44.0414°E)",
-          "Gacma Dheere (9.5650°N, 44.0569°E)"
+          "Boqol Jire (9.5457\u00b0N, 44.0226\u00b0E)",
+          "Boqol Jire Bridge Crossing (9.5603\u00b0N, 44.0247\u00b0E)",
+          "State House Road (9.5601\u00b0N, 44.0414\u00b0E)",
+          "Gacma Dheere (9.5650\u00b0N, 44.0569\u00b0E)"
         ],
         "sources": [
           "https://documents1.worldbank.org/curated/en/099082125090020762/pdf/P170922-4e6767b3-45aa-4474-89ea-ec6d975031c5.pdf",
           "https://documents1.worldbank.org/curated/en/099032526102522662/pdf/P170922-8fcade43-69da-4ec9-b843-4a6c951fc13a.pdf",
           "https://www.ungm.org/Public/Notice/316790",
           "https://www.gallaydh.com/post/hargeisa-mayor-transition-abdikarim-mooge-world-bank-project-2026"
-        ]
+        ],
+        "geometry_source": "OpenStreetMap / OSRM road-snapped"
       }
     },
     {
@@ -293,36 +655,372 @@
         "type": "LineString",
         "coordinates": [
           [
-            44.1094,
-            9.5603
+            44.110455,
+            9.560614
           ],
           [
-            44.1006,
-            9.575
+            44.110476,
+            9.561831
           ],
           [
-            44.082,
-            9.588
+            44.106434,
+            9.562978
           ],
           [
-            44.0642,
-            9.5842
+            44.103391,
+            9.563199
           ],
           [
-            44.0467,
-            9.583
+            44.101447,
+            9.562912
           ],
           [
-            44.0279,
-            9.5838
+            44.100335,
+            9.562577
           ],
           [
-            44.0131,
-            9.5767
+            44.10002,
+            9.564378
           ],
           [
-            44.012,
-            9.558
+            44.099647,
+            9.56853
+          ],
+          [
+            44.094315,
+            9.569162
+          ],
+          [
+            44.094209,
+            9.572563
+          ],
+          [
+            44.093988,
+            9.573157
+          ],
+          [
+            44.091405,
+            9.57322
+          ],
+          [
+            44.091275,
+            9.575478
+          ],
+          [
+            44.089169,
+            9.576388
+          ],
+          [
+            44.088997,
+            9.576926
+          ],
+          [
+            44.088659,
+            9.580502
+          ],
+          [
+            44.087057,
+            9.580058
+          ],
+          [
+            44.086963,
+            9.580972
+          ],
+          [
+            44.086488,
+            9.580814
+          ],
+          [
+            44.086344,
+            9.581336
+          ],
+          [
+            44.086333,
+            9.582844
+          ],
+          [
+            44.085038,
+            9.582847
+          ],
+          [
+            44.084788,
+            9.583652
+          ],
+          [
+            44.084477,
+            9.58365
+          ],
+          [
+            44.084199,
+            9.5854
+          ],
+          [
+            44.083853,
+            9.586175
+          ],
+          [
+            44.082649,
+            9.585959
+          ],
+          [
+            44.082049,
+            9.587841
+          ],
+          [
+            44.082076,
+            9.588425
+          ],
+          [
+            44.08064,
+            9.58868
+          ],
+          [
+            44.079209,
+            9.585808
+          ],
+          [
+            44.079101,
+            9.585424
+          ],
+          [
+            44.079269,
+            9.584212
+          ],
+          [
+            44.076153,
+            9.583819
+          ],
+          [
+            44.075416,
+            9.583448
+          ],
+          [
+            44.073663,
+            9.583451
+          ],
+          [
+            44.071915,
+            9.582929
+          ],
+          [
+            44.069816,
+            9.582787
+          ],
+          [
+            44.065222,
+            9.582007
+          ],
+          [
+            44.065687,
+            9.579311
+          ],
+          [
+            44.06263,
+            9.578645
+          ],
+          [
+            44.062312,
+            9.574508
+          ],
+          [
+            44.062421,
+            9.570929
+          ],
+          [
+            44.062198,
+            9.570705
+          ],
+          [
+            44.060303,
+            9.571543
+          ],
+          [
+            44.059503,
+            9.572202
+          ],
+          [
+            44.058981,
+            9.572913
+          ],
+          [
+            44.055393,
+            9.573089
+          ],
+          [
+            44.052527,
+            9.572987
+          ],
+          [
+            44.047403,
+            9.573155
+          ],
+          [
+            44.047391,
+            9.575428
+          ],
+          [
+            44.045956,
+            9.575505
+          ],
+          [
+            44.046617,
+            9.575451
+          ],
+          [
+            44.046651,
+            9.579158
+          ],
+          [
+            44.044718,
+            9.578751
+          ],
+          [
+            44.039207,
+            9.57898
+          ],
+          [
+            44.038082,
+            9.578812
+          ],
+          [
+            44.028648,
+            9.578646
+          ],
+          [
+            44.028598,
+            9.581597
+          ],
+          [
+            44.028025,
+            9.581655
+          ],
+          [
+            44.027821,
+            9.583845
+          ],
+          [
+            44.026865,
+            9.583788
+          ],
+          [
+            44.02709,
+            9.581499
+          ],
+          [
+            44.026778,
+            9.581468
+          ],
+          [
+            44.02671,
+            9.578634
+          ],
+          [
+            44.025867,
+            9.578496
+          ],
+          [
+            44.025467,
+            9.578601
+          ],
+          [
+            44.016799,
+            9.578466
+          ],
+          [
+            44.013022,
+            9.578553
+          ],
+          [
+            44.012011,
+            9.578353
+          ],
+          [
+            44.01236,
+            9.576966
+          ],
+          [
+            44.013099,
+            9.575088
+          ],
+          [
+            44.012484,
+            9.574497
+          ],
+          [
+            44.015075,
+            9.571581
+          ],
+          [
+            44.01646,
+            9.570431
+          ],
+          [
+            44.014508,
+            9.56786
+          ],
+          [
+            44.013285,
+            9.566611
+          ],
+          [
+            44.012386,
+            9.565119
+          ],
+          [
+            44.015219,
+            9.56298
+          ],
+          [
+            44.015098,
+            9.562445
+          ],
+          [
+            44.01538,
+            9.562102
+          ],
+          [
+            44.016514,
+            9.561612
+          ],
+          [
+            44.016383,
+            9.560747
+          ],
+          [
+            44.01659,
+            9.559242
+          ],
+          [
+            44.01659,
+            9.559105
+          ],
+          [
+            44.015774,
+            9.55892
+          ],
+          [
+            44.013819,
+            9.558745
+          ],
+          [
+            44.014043,
+            9.557078
+          ],
+          [
+            44.013054,
+            9.556904
+          ],
+          [
+            44.012834,
+            9.55792
+          ],
+          [
+            44.012271,
+            9.557878
+          ],
+          [
+            44.01204,
+            9.558051
           ]
         ]
       },
@@ -332,23 +1030,24 @@
         "name": "Hargeisa 2040 Inner-City Northern Ring Corridor",
         "somali_name": "Qorshaha Waddada Wareegga Gudaha (Hargeysa 2040)",
         "status": "Planned / Master Plan",
-        "alignment_confidence": "Indicative — announced corridor",
+        "alignment_confidence": "Medium \u2014 OSM corridor following existing streets",
         "agency": "UN-Habitat / Hargeisa Municipality / Ministry of Public Works / UNICEF (JPLG)",
-        "length_km": 14.2,
-        "haversine_km": 14.27,
-        "date_info": "Aug 2021 (Hargeisa Urban Visioning Week 2020–2040 Master Plan)",
+        "length_km": 20.7,
+        "haversine_km": 20.71,
+        "date_info": "Aug 2021 (Hargeisa Urban Visioning Week 2020\u20132040 Master Plan)",
         "summary": "Planned northern arc of the Hargeisa 2040 inner-city ring road connecting eastern Biyo Xidheenka / Berbera corridor nodes around northern neighborhoods (New Hargeisa, Cabaaye, North Ibrahim Koodbuur, Gantaalaha, Buurta Kala Jeexan) inside Road 200.",
         "waypoints": [
-          "Biyo Xidheenka East Junction (9.5603°N, 44.1094°E)",
-          "North of New Hargeisa (9.5880°N, 44.0820°E)",
-          "Cabaaye (9.5842°N, 44.0642°E)",
-          "Gantaalaha (9.5838°N, 44.0279°E)",
-          "Buurta Kala Jeexan (9.5767°N, 44.0131°E)",
-          "West Inner Ring Link (9.5580°N, 44.0120°E)"
+          "Biyo Xidheenka East Junction (9.5603\u00b0N, 44.1094\u00b0E)",
+          "North of New Hargeisa (9.5880\u00b0N, 44.0820\u00b0E)",
+          "Cabaaye (9.5842\u00b0N, 44.0642\u00b0E)",
+          "Gantaalaha (9.5838\u00b0N, 44.0279\u00b0E)",
+          "Buurta Kala Jeexan (9.5767\u00b0N, 44.0131\u00b0E)",
+          "West Inner Ring Link (9.5580\u00b0N, 44.0120\u00b0E)"
         ],
         "sources": [
           "https://unhabitat.org/sites/default/files/2021/08/hargeisa_uvw_report.pdf"
-        ]
+        ],
+        "geometry_source": "OpenStreetMap / OSRM road-snapped"
       }
     },
     {
@@ -357,16 +1056,108 @@
         "type": "LineString",
         "coordinates": [
           [
-            44.04,
-            9.612
+            44.056915,
+            9.593738
           ],
           [
-            44.0405,
-            9.633
+            44.054229,
+            9.602691
           ],
           [
-            44.04,
-            9.6542
+            44.054412,
+            9.60368
+          ],
+          [
+            44.054334,
+            9.604076
+          ],
+          [
+            44.052412,
+            9.610064
+          ],
+          [
+            44.048854,
+            9.617872
+          ],
+          [
+            44.04834,
+            9.618364
+          ],
+          [
+            44.047853,
+            9.619424
+          ],
+          [
+            44.047604,
+            9.620699
+          ],
+          [
+            44.0469,
+            9.62097
+          ],
+          [
+            44.046687,
+            9.621306
+          ],
+          [
+            44.044299,
+            9.62686
+          ],
+          [
+            44.044372,
+            9.627681
+          ],
+          [
+            44.045353,
+            9.631569
+          ],
+          [
+            44.045583,
+            9.633663
+          ],
+          [
+            44.045533,
+            9.636069
+          ],
+          [
+            44.045697,
+            9.637244
+          ],
+          [
+            44.045852,
+            9.637434
+          ],
+          [
+            44.045659,
+            9.638467
+          ],
+          [
+            44.045758,
+            9.640285
+          ],
+          [
+            44.045655,
+            9.640549
+          ],
+          [
+            44.045847,
+            9.643362
+          ],
+          [
+            44.046068,
+            9.658995
+          ],
+          [
+            44.045867,
+            9.66477
+          ],
+          [
+            44.045398,
+            9.666883
+          ],
+          [
+            44.044714,
+            9.668841
           ]
         ]
       },
@@ -376,21 +1167,22 @@
         "name": "Road 200 to Biyo Shiinaha Link",
         "somali_name": "Waddada Labada Boqol ilaa Biyo Shiinaha",
         "status": "Under Construction",
-        "alignment_confidence": "Medium — verified waypoints corridor",
+        "alignment_confidence": "High \u2014 Direct OpenStreetMap tertiary corridor alignment",
         "agency": "Hargeisa Municipality (Deputy Mayor Khadar)",
-        "length_km": 4.7,
-        "haversine_km": 4.69,
+        "length_km": 8.7,
+        "haversine_km": 8.71,
         "date_info": "Announced Jul 2025; paving progressing Aug 2025",
         "summary": "Northern suburban connector branching north from Hargeisa Bypass (Road 200) to Biyo Shiinaha water-supply district along the southern gateway toward Geed Deeble.",
         "waypoints": [
-          "Road 200 Northern Bypass Junction (9.6120°N, 44.0400°E)",
-          "Northern Ascent Corridor (9.6330°N, 44.0405°E)",
-          "Biyo Shiinaha (9.6542°N, 44.0400°E)"
+          "Road 200 Northern Bypass Junction (9.6120\u00b0N, 44.0400\u00b0E)",
+          "Northern Ascent Corridor (9.6330\u00b0N, 44.0405\u00b0E)",
+          "Biyo Shiinaha (9.6542\u00b0N, 44.0400\u00b0E)"
         ],
         "sources": [
           "https://www.youtube.com/watch?v=ja7KGH5QEUg",
           "https://www.youtube.com/watch?v=aTJAnkaN49Y"
-        ]
+        ],
+        "geometry_source": "OpenStreetMap / OSRM road-snapped"
       }
     },
     {
@@ -399,32 +1191,408 @@
         "type": "LineString",
         "coordinates": [
           [
-            44.04,
-            9.6542
+            44.044714,
+            9.668841
           ],
           [
-            44.058,
-            9.678
+            44.045867,
+            9.66477
           ],
           [
-            44.072,
-            9.698
+            44.046068,
+            9.658995
           ],
           [
-            44.08,
-            9.71
+            44.040145,
+            9.660794
           ],
           [
-            44.088,
-            9.738
+            44.03117,
+            9.662008
           ],
           [
-            44.0547,
-            9.8253
+            44.026818,
+            9.662011
           ],
           [
-            44.0323,
-            9.8794
+            44.021444,
+            9.684977
+          ],
+          [
+            44.016643,
+            9.691973
+          ],
+          [
+            44.018848,
+            9.698603
+          ],
+          [
+            44.01778,
+            9.701929
+          ],
+          [
+            44.017872,
+            9.703399
+          ],
+          [
+            44.018692,
+            9.70515
+          ],
+          [
+            44.018365,
+            9.706641
+          ],
+          [
+            44.016323,
+            9.707783
+          ],
+          [
+            44.016217,
+            9.709234
+          ],
+          [
+            44.013099,
+            9.715784
+          ],
+          [
+            44.01203,
+            9.724974
+          ],
+          [
+            44.011332,
+            9.72712
+          ],
+          [
+            44.008839,
+            9.73065
+          ],
+          [
+            44.007341,
+            9.73382
+          ],
+          [
+            44.006563,
+            9.736085
+          ],
+          [
+            44.007151,
+            9.738788
+          ],
+          [
+            44.00593,
+            9.740553
+          ],
+          [
+            44.005691,
+            9.741559
+          ],
+          [
+            44.004489,
+            9.742613
+          ],
+          [
+            44.003605,
+            9.744213
+          ],
+          [
+            44.002922,
+            9.74873
+          ],
+          [
+            44.001857,
+            9.750214
+          ],
+          [
+            43.998878,
+            9.752936
+          ],
+          [
+            43.996543,
+            9.7543
+          ],
+          [
+            43.993915,
+            9.758209
+          ],
+          [
+            43.992394,
+            9.759445
+          ],
+          [
+            43.989164,
+            9.761012
+          ],
+          [
+            43.986084,
+            9.764415
+          ],
+          [
+            43.98576,
+            9.766995
+          ],
+          [
+            43.988079,
+            9.766967
+          ],
+          [
+            43.991812,
+            9.768836
+          ],
+          [
+            43.995389,
+            9.769976
+          ],
+          [
+            43.993458,
+            9.775454
+          ],
+          [
+            43.992684,
+            9.782097
+          ],
+          [
+            43.991095,
+            9.78615
+          ],
+          [
+            43.990999,
+            9.78808
+          ],
+          [
+            43.989363,
+            9.790208
+          ],
+          [
+            43.988186,
+            9.794137
+          ],
+          [
+            43.988524,
+            9.798404
+          ],
+          [
+            43.989236,
+            9.801182
+          ],
+          [
+            43.988518,
+            9.8045
+          ],
+          [
+            43.987257,
+            9.805674
+          ],
+          [
+            43.987284,
+            9.806493
+          ],
+          [
+            43.9862,
+            9.808512
+          ],
+          [
+            43.986431,
+            9.809918
+          ],
+          [
+            43.985058,
+            9.811673
+          ],
+          [
+            43.98473,
+            9.813193
+          ],
+          [
+            43.983733,
+            9.81482
+          ],
+          [
+            43.98187,
+            9.816064
+          ],
+          [
+            43.981018,
+            9.81802
+          ],
+          [
+            43.976691,
+            9.820942
+          ],
+          [
+            43.976063,
+            9.823652
+          ],
+          [
+            43.976642,
+            9.824194
+          ],
+          [
+            43.97763,
+            9.823901
+          ],
+          [
+            43.978041,
+            9.825376
+          ],
+          [
+            43.979038,
+            9.825527
+          ],
+          [
+            43.980666,
+            9.827265
+          ],
+          [
+            43.982263,
+            9.827968
+          ],
+          [
+            43.98275,
+            9.829163
+          ],
+          [
+            43.983246,
+            9.829541
+          ],
+          [
+            43.983137,
+            9.83052
+          ],
+          [
+            43.985033,
+            9.833875
+          ],
+          [
+            43.985015,
+            9.83439
+          ],
+          [
+            43.984451,
+            9.835057
+          ],
+          [
+            43.983052,
+            9.835119
+          ],
+          [
+            43.980905,
+            9.836381
+          ],
+          [
+            43.97948,
+            9.838008
+          ],
+          [
+            43.978262,
+            9.838804
+          ],
+          [
+            43.976931,
+            9.841639
+          ],
+          [
+            43.975796,
+            9.842999
+          ],
+          [
+            43.976244,
+            9.844394
+          ],
+          [
+            43.975931,
+            9.845821
+          ],
+          [
+            43.974216,
+            9.847056
+          ],
+          [
+            43.97257,
+            9.847379
+          ],
+          [
+            43.971098,
+            9.848241
+          ],
+          [
+            43.968875,
+            9.852518
+          ],
+          [
+            43.967435,
+            9.854104
+          ],
+          [
+            43.967468,
+            9.858148
+          ],
+          [
+            43.968106,
+            9.859851
+          ],
+          [
+            43.969548,
+            9.861187
+          ],
+          [
+            43.969664,
+            9.862771
+          ],
+          [
+            43.970476,
+            9.86481
+          ],
+          [
+            43.971441,
+            9.86977
+          ],
+          [
+            43.971679,
+            9.872946
+          ],
+          [
+            43.972327,
+            9.87462
+          ],
+          [
+            43.979546,
+            9.876441
+          ],
+          [
+            43.980934,
+            9.87761
+          ],
+          [
+            43.983069,
+            9.876563
+          ],
+          [
+            43.984642,
+            9.876881
+          ],
+          [
+            43.986816,
+            9.875118
+          ],
+          [
+            43.991488,
+            9.87513
+          ],
+          [
+            43.993426,
+            9.874671
+          ],
+          [
+            43.997122,
+            9.869465
+          ],
+          [
+            44.0012,
+            9.86651
+          ],
+          [
+            44.00302,
+            9.86238
           ]
         ]
       },
@@ -432,27 +1600,28 @@
         "feature_type": "planned_road",
         "id": "nh-geed-deeble-supply-corridor",
         "name": "Geed Deeble Water Supply & Wellfield Access Corridor",
-        "somali_name": "Jidka & Dhuumaha Biyaha Geed Deeble (Laasdhure – Geed Deeble)",
+        "somali_name": "Jidka & Dhuumaha Biyaha Geed Deeble (Laasdhure \u2013 Geed Deeble)",
         "status": "Under Construction",
-        "alignment_confidence": "Medium — verified waypoints corridor",
+        "alignment_confidence": "High \u2014 OSM road-snapped via New Geed-Deeble Pumping Station",
         "agency": "Somaliland Development Fund (SDF1/SDF2) / EU / UN-Habitat / HWA",
-        "length_km": 27.7,
-        "haversine_km": 27.7,
+        "length_km": 36.0,
+        "haversine_km": 35.98,
         "date_info": "SDF1/SDF2 multi-phase infrastructure corridor",
         "summary": "Water pipeline and tanker/maintenance access corridor running north from Biyo Shiinaha (Chinese Reservoir) through Geed Deeble Wellfield (PW1), Laasdhure Wellfield, and Hora Haadley Wellfield.",
         "waypoints": [
-          "Biyo Shiinaha / Chinese Reservoir (9.6542°N, 44.0400°E)",
-          "Geed Deeble PW1 (9.6980°N, 44.0720°E)",
-          "Geed Deeble Wellfield (9.7100°N, 44.0800°E)",
-          "Laasdhure Wellfield (9.7380°N, 44.0880°E)",
-          "SWALIM Valley Track (9.8253°N, 44.0547°E)",
-          "Hora Haadley Wellfield (9.8794°N, 44.0323°E)"
+          "Biyo Shiinaha / Chinese Reservoir (9.6542\u00b0N, 44.0400\u00b0E)",
+          "Geed Deeble PW1 (9.6980\u00b0N, 44.0720\u00b0E)",
+          "Geed Deeble Wellfield (9.7100\u00b0N, 44.0800\u00b0E)",
+          "Laasdhure Wellfield (9.7380\u00b0N, 44.0880\u00b0E)",
+          "SWALIM Valley Track (9.8253\u00b0N, 44.0547\u00b0E)",
+          "Hora Haadley Wellfield (9.8794\u00b0N, 44.0323\u00b0E)"
         ],
         "sources": [
           "https://www.somalilanddevelopmentfund.org/projects/sdf1",
           "https://www.somalilanddevelopmentfund.org/projects/sdf2",
           "https://cheetah.org/ccf-blog/illegal-pet-trade/built-for-this-what-ten-years-of-donor-support-built-in-somaliland/"
-        ]
+        ],
+        "geometry_source": "OpenStreetMap / OSRM road-snapped"
       }
     },
     {
@@ -461,20 +1630,36 @@
         "type": "LineString",
         "coordinates": [
           [
-            44.0467,
-            9.575
+            44.046194,
+            9.57546
           ],
           [
-            44.05,
-            9.573
+            44.047391,
+            9.575428
           ],
           [
-            44.0575,
-            9.5775
+            44.047403,
+            9.573155
           ],
           [
-            44.0625,
-            9.5767
+            44.057419,
+            9.572974
+          ],
+          [
+            44.056764,
+            9.577541
+          ],
+          [
+            44.060056,
+            9.578037
+          ],
+          [
+            44.065687,
+            9.579311
+          ],
+          [
+            44.065654,
+            9.579501
           ]
         ]
       },
@@ -484,22 +1669,23 @@
         "name": "Xero Awr Asphalt Road & Stormwater Drainage Works",
         "somali_name": "Dhismaha Waddada Xero Awr iyo Biyo-mareennada",
         "status": "Under Construction",
-        "alignment_confidence": "Medium — verified waypoints corridor",
+        "alignment_confidence": "Medium \u2014 OSM corridor following existing streets",
         "agency": "Hargeisa Municipality & Local Community",
-        "length_km": 1.9,
-        "haversine_km": 1.94,
-        "date_info": "Aug – Nov 2025",
+        "length_km": 3.0,
+        "haversine_km": 3.02,
+        "date_info": "Aug \u2013 Nov 2025",
         "summary": "Modern asphalt reconstruction and stormwater drainage works through Xero Awr neighborhood (Ibrahim Koodbuur district), connecting Xero Awr and Xawaadle toward the Suuqa Idaacadda corridor.",
         "waypoints": [
-          "Ibrahim Koodbuur Center (9.5750°N, 44.0467°E)",
-          "Xero Awr (9.5730°N, 44.0500°E)",
-          "Xawaadle (9.5775°N, 44.0575°E)",
-          "Idaacadda Corridor (9.5767°N, 44.0625°E)"
+          "Ibrahim Koodbuur Center (9.5750\u00b0N, 44.0467\u00b0E)",
+          "Xero Awr (9.5730\u00b0N, 44.0500\u00b0E)",
+          "Xawaadle (9.5775\u00b0N, 44.0575\u00b0E)",
+          "Idaacadda Corridor (9.5767\u00b0N, 44.0625\u00b0E)"
         ],
         "sources": [
           "https://www.youtube.com/watch?v=gl_jF5QwAoM",
           "https://www.youtube.com/watch?v=YHLBLZJyhvU"
-        ]
+        ],
+        "geometry_source": "OpenStreetMap / OSRM road-snapped"
       }
     },
     {
@@ -508,45 +1694,106 @@
         "type": "LineString",
         "coordinates": [
           [
-            44.0355,
-            9.5636
+            44.035487,
+            9.563686
           ],
           [
-            44.0353,
-            9.5701
+            44.036036,
+            9.563747
           ],
           [
-            44.0315,
-            9.5754
+            44.034898,
+            9.574826
           ],
           [
-            44.0279,
-            9.5838
+            44.033005,
+            9.574551
+          ],
+          [
+            44.032432,
+            9.57575
+          ],
+          [
+            44.032004,
+            9.575529
+          ],
+          [
+            44.03204,
+            9.574847
+          ],
+          [
+            44.032388,
+            9.574676
+          ],
+          [
+            44.032748,
+            9.574761
+          ],
+          [
+            44.032855,
+            9.574535
+          ],
+          [
+            44.03112,
+            9.574512
+          ],
+          [
+            44.030815,
+            9.576379
+          ],
+          [
+            44.030654,
+            9.576357
+          ],
+          [
+            44.030571,
+            9.57692
+          ],
+          [
+            44.030501,
+            9.578737
+          ],
+          [
+            44.028648,
+            9.578646
+          ],
+          [
+            44.028598,
+            9.581597
+          ],
+          [
+            44.028025,
+            9.581655
+          ],
+          [
+            44.027834,
+            9.583751
           ]
         ]
       },
       "properties": {
         "feature_type": "planned_road",
         "id": "nh-jigjiga-yar-goolada-sare",
-        "name": "Jigjiga Yar Upper Roundabout – Kaalinta Gaafane Road",
+        "name": "Jigjiga Yar Upper Roundabout \u2013 Kaalinta Gaafane Road",
         "somali_name": "Waddada Goolada Sare ee Jigjiga Yar iyo Kaalinta Gaafane",
         "status": "Under Construction",
-        "alignment_confidence": "Medium — verified waypoints corridor",
+        "alignment_confidence": "High \u2014 OSM road-snapped alignment",
         "agency": "Hargeisa Municipality & Local Business/Community Partners",
-        "length_km": 2.5,
-        "haversine_km": 2.46,
+        "length_km": 3.4,
+        "haversine_km": 3.41,
         "date_info": "Nov 2026 rehabilitation notice",
         "summary": "Municipal and community rehabilitation along Jigjiga Yar Road (Col Bashir Baydan Road) linking Jigjiga Yar Upper Roundabout (Goolada Sare) and Kaalinta Gaafane toward Maansoor/Gantaalaha.",
         "waypoints": [
-          "Jigjiga Yar Road South (9.5636°N, 44.0355°E)",
-          "Jigjiga Yar Upper Roundabout (9.5701°N, 44.0353°E)",
-          "Maansoor / Kaalinta Gaafane Axis (9.5754°N, 44.0315°E)",
-          "Gantaalaha Northern Link (9.5838°N, 44.0279°E)"
+          "Jigjiga Yar Road South (9.5636\u00b0N, 44.0355\u00b0E)",
+          "Jigjiga Yar Upper Roundabout (9.5701\u00b0N, 44.0353\u00b0E)",
+          "Maansoor / Kaalinta Gaafane Axis (9.5754\u00b0N, 44.0315\u00b0E)",
+          "Gantaalaha Northern Link (9.5838\u00b0N, 44.0279\u00b0E)"
         ],
         "sources": [
           "https://www.govserv.org/SO/Hargeisa/681168855619550/Dawladda-Hoose-ee-Caasimadda-Hargeisa",
           "https://www.youtube.com/watch?v=nd6v0rXbuu0"
-        ]
+        ],
+        "geometry_source": "OpenStreetMap / OSRM road-snapped"
       }
     },
     {
@@ -555,20 +1802,144 @@
         "type": "LineString",
         "coordinates": [
           [
-            44.038,
-            9.565
+            44.035579,
+            9.568033
           ],
           [
-            44.0414,
-            9.5601
+            44.036153,
+            9.562484
           ],
           [
-            44.0531,
-            9.5594
+            44.036428,
+            9.556766
           ],
           [
-            44.05,
-            9.573
+            44.038652,
+            9.556943
+          ],
+          [
+            44.039446,
+            9.557381
+          ],
+          [
+            44.040332,
+            9.556475
+          ],
+          [
+            44.041515,
+            9.556629
+          ],
+          [
+            44.041958,
+            9.556977
+          ],
+          [
+            44.042642,
+            9.557086
+          ],
+          [
+            44.04271,
+            9.557276
+          ],
+          [
+            44.043531,
+            9.557569
+          ],
+          [
+            44.04383,
+            9.558009
+          ],
+          [
+            44.046176,
+            9.55905
+          ],
+          [
+            44.047577,
+            9.559378
+          ],
+          [
+            44.048987,
+            9.559459
+          ],
+          [
+            44.049708,
+            9.557817
+          ],
+          [
+            44.050931,
+            9.556994
+          ],
+          [
+            44.051018,
+            9.557728
+          ],
+          [
+            44.053155,
+            9.558057
+          ],
+          [
+            44.053073,
+            9.55893
+          ],
+          [
+            44.052054,
+            9.558743
+          ],
+          [
+            44.052993,
+            9.558994
+          ],
+          [
+            44.053155,
+            9.558057
+          ],
+          [
+            44.051018,
+            9.557728
+          ],
+          [
+            44.05092,
+            9.557077
+          ],
+          [
+            44.049708,
+            9.557817
+          ],
+          [
+            44.048987,
+            9.559459
+          ],
+          [
+            44.047804,
+            9.563571
+          ],
+          [
+            44.046585,
+            9.565064
+          ],
+          [
+            44.046365,
+            9.56558
+          ],
+          [
+            44.046444,
+            9.566427
+          ],
+          [
+            44.047355,
+            9.567154
+          ],
+          [
+            44.047545,
+            9.567487
+          ],
+          [
+            44.047403,
+            9.573155
+          ],
+          [
+            44.049991,
+            9.573095
           ]
         ]
       },
@@ -578,22 +1949,23 @@
         "name": "State House Neighborhood Asphalt Road",
         "somali_name": "Waddada Xaafadda State House",
         "status": "Under Construction",
-        "alignment_confidence": "Medium — verified waypoints corridor",
+        "alignment_confidence": "Medium \u2014 OSM corridor following existing streets",
         "agency": "Hargeisa Municipality (Mayor Eng. Abdirizak Mohamed Farah 'Wiiwaa')",
-        "length_km": 3.5,
-        "haversine_km": 3.5,
+        "length_km": 6.5,
+        "haversine_km": 6.48,
         "date_info": "Sep 2026 ROW cleared & prepared for asphalt",
         "summary": "Neighborhood asphalt road in State House (adjacent 26 June and Jigjiga Yar); right-of-way cleared in 4 days in Sep 2026 and prepared for asphalt paving.",
         "waypoints": [
-          "Jigjiga Yar Border (9.5650°N, 44.0380°E)",
-          "State House / Madaxtooyada (9.5601°N, 44.0414°E)",
-          "State House East / 26 June Edge (9.5594°N, 44.0531°E)",
-          "26 June District Link (9.5730°N, 44.0500°E)"
+          "Jigjiga Yar Border (9.5650\u00b0N, 44.0380\u00b0E)",
+          "State House / Madaxtooyada (9.5601\u00b0N, 44.0414\u00b0E)",
+          "State House East / 26 June Edge (9.5594\u00b0N, 44.0531\u00b0E)",
+          "26 June District Link (9.5730\u00b0N, 44.0500\u00b0E)"
         ],
         "sources": [
           "https://hadhwanaagnews.ca/articles/54637/Xaafadda-State-House-ee-Hargeysa-oo-Laga-Hirgelinayo-Jid-Laami-ah",
           "https://www.tiktok.com/@galaydhtv/video/7714945560238673160"
-        ]
+        ],
+        "geometry_source": "OpenStreetMap / OSRM road-snapped"
       }
     },
     {
@@ -602,20 +1974,96 @@
         "type": "LineString",
         "coordinates": [
           [
-            44.0747,
-            9.5547
+            44.073707,
+            9.560879
           ],
           [
-            44.0768,
-            9.5623
+            44.076894,
+            9.562194
           ],
           [
-            44.089,
-            9.564
+            44.076581,
+            9.562298
           ],
           [
-            44.1094,
-            9.5603
+            44.07619,
+            9.563284
+          ],
+          [
+            44.077422,
+            9.563695
+          ],
+          [
+            44.078173,
+            9.563828
+          ],
+          [
+            44.078323,
+            9.563646
+          ],
+          [
+            44.080408,
+            9.564276
+          ],
+          [
+            44.081374,
+            9.564353
+          ],
+          [
+            44.081377,
+            9.564671
+          ],
+          [
+            44.08413,
+            9.564905
+          ],
+          [
+            44.084295,
+            9.564663
+          ],
+          [
+            44.089056,
+            9.564383
+          ],
+          [
+            44.089036,
+            9.563851
+          ],
+          [
+            44.094509,
+            9.563552
+          ],
+          [
+            44.094709,
+            9.56277
+          ],
+          [
+            44.100147,
+            9.563512
+          ],
+          [
+            44.100335,
+            9.562577
+          ],
+          [
+            44.101447,
+            9.562912
+          ],
+          [
+            44.103391,
+            9.563199
+          ],
+          [
+            44.105823,
+            9.563086
+          ],
+          [
+            44.110476,
+            9.561831
+          ],
+          [
+            44.110455,
+            9.560614
           ]
         ]
       },
@@ -625,21 +2073,22 @@
         "name": "New Hargeisa Road, Bridge & Drainage Works",
         "somali_name": "Waddada, Biriishka & Biyo-mareennada New Hargeysa",
         "status": "Under Construction",
-        "alignment_confidence": "Indicative — announced corridor",
+        "alignment_confidence": "Medium \u2014 OSM corridor following existing streets",
         "agency": "Hargeisa Municipality / Community Development",
-        "length_km": 4.5,
-        "haversine_km": 4.5,
+        "length_km": 4.8,
+        "haversine_km": 4.76,
         "date_info": "Jul 2026",
         "summary": "2026 urban road paving, small bridge/culvert, and stormwater drainage works in New Hargeisa (NE Hargeisa) linking Qudhac Dheer and New Hargeisa toward Biyo Xidheenka.",
         "waypoints": [
-          "Qudhac Dheer North Edge (9.5547°N, 44.0747°E)",
-          "New Hargeisa Center (9.5623°N, 44.0768°E)",
-          "New Hargeisa Drainage Crossing (9.5640°N, 44.0890°E)",
-          "Biyo Xidheenka (9.5603°N, 44.1094°E)"
+          "Qudhac Dheer North Edge (9.5547\u00b0N, 44.0747\u00b0E)",
+          "New Hargeisa Center (9.5623\u00b0N, 44.0768\u00b0E)",
+          "New Hargeisa Drainage Crossing (9.5640\u00b0N, 44.0890\u00b0E)",
+          "Biyo Xidheenka (9.5603\u00b0N, 44.1094\u00b0E)"
         ],
         "sources": [
           "https://www.youtube.com/watch?v=5eZgDkpGdZk"
-        ]
+        ],
+        "geometry_source": "OpenStreetMap / OSRM road-snapped"
       }
     },
     {
@@ -648,61 +2097,854 @@
         "type": "LineString",
         "coordinates": [
           [
-            44.148,
-            9.591
+            44.147714,
+            9.59094
           ],
           [
-            44.185,
-            9.81
+            44.147964,
+            9.587273
           ],
           [
-            44.2292,
-            10.0422
+            44.146875,
+            9.587095
           ],
           [
-            44.245,
-            10.22
+            44.145398,
+            9.588001
           ],
           [
-            44.2606,
-            10.42
+            44.144775,
+            9.588919
           ],
           [
-            44.34,
-            10.415
+            44.14354,
+            9.589624
           ],
           [
-            44.42,
-            10.3839
+            44.143095,
+            9.590887
+          ],
+          [
+            44.143387,
+            9.591614
+          ],
+          [
+            44.141538,
+            9.596304
+          ],
+          [
+            44.135666,
+            9.592643
+          ],
+          [
+            44.131953,
+            9.59146
+          ],
+          [
+            44.128716,
+            9.591027
+          ],
+          [
+            44.118971,
+            9.591307
+          ],
+          [
+            44.115288,
+            9.592679
+          ],
+          [
+            44.111771,
+            9.595587
+          ],
+          [
+            44.108948,
+            9.597388
+          ],
+          [
+            44.105381,
+            9.598634
+          ],
+          [
+            44.092095,
+            9.600947
+          ],
+          [
+            44.084962,
+            9.60169
+          ],
+          [
+            44.061459,
+            9.602829
+          ],
+          [
+            44.062295,
+            9.60772
+          ],
+          [
+            44.066162,
+            9.618654
+          ],
+          [
+            44.069381,
+            9.624932
+          ],
+          [
+            44.074021,
+            9.635474
+          ],
+          [
+            44.075137,
+            9.63973
+          ],
+          [
+            44.076586,
+            9.644257
+          ],
+          [
+            44.077796,
+            9.646706
+          ],
+          [
+            44.084372,
+            9.667952
+          ],
+          [
+            44.086957,
+            9.669794
+          ],
+          [
+            44.08854,
+            9.678142
+          ],
+          [
+            44.090286,
+            9.684368
+          ],
+          [
+            44.090479,
+            9.68996
+          ],
+          [
+            44.091375,
+            9.694193
+          ],
+          [
+            44.091498,
+            9.696597
+          ],
+          [
+            44.093366,
+            9.703781
+          ],
+          [
+            44.093708,
+            9.709048
+          ],
+          [
+            44.09752,
+            9.720423
+          ],
+          [
+            44.10208,
+            9.732224
+          ],
+          [
+            44.103706,
+            9.739737
+          ],
+          [
+            44.104331,
+            9.74817
+          ],
+          [
+            44.100862,
+            9.763442
+          ],
+          [
+            44.097453,
+            9.773369
+          ],
+          [
+            44.097501,
+            9.776869
+          ],
+          [
+            44.098216,
+            9.779414
+          ],
+          [
+            44.097415,
+            9.794906
+          ],
+          [
+            44.097405,
+            9.804143
+          ],
+          [
+            44.103906,
+            9.905803
+          ],
+          [
+            44.10542,
+            9.914953
+          ],
+          [
+            44.107774,
+            9.924879
+          ],
+          [
+            44.118194,
+            9.964061
+          ],
+          [
+            44.117344,
+            9.973737
+          ],
+          [
+            44.123728,
+            9.982262
+          ],
+          [
+            44.124522,
+            9.984068
+          ],
+          [
+            44.12608,
+            9.984285
+          ],
+          [
+            44.128394,
+            9.98717
+          ],
+          [
+            44.132002,
+            9.989653
+          ],
+          [
+            44.132808,
+            9.991399
+          ],
+          [
+            44.133679,
+            9.991809
+          ],
+          [
+            44.133608,
+            9.99468
+          ],
+          [
+            44.134109,
+            9.996181
+          ],
+          [
+            44.137266,
+            10.000285
+          ],
+          [
+            44.140054,
+            10.000544
+          ],
+          [
+            44.150051,
+            10.000095
+          ],
+          [
+            44.15315,
+            10.000477
+          ],
+          [
+            44.155144,
+            10.000362
+          ],
+          [
+            44.159415,
+            9.999352
+          ],
+          [
+            44.162319,
+            10.000429
+          ],
+          [
+            44.16396,
+            10.001918
+          ],
+          [
+            44.165381,
+            10.005669
+          ],
+          [
+            44.166524,
+            10.005288
+          ],
+          [
+            44.167517,
+            10.006819
+          ],
+          [
+            44.173756,
+            10.012495
+          ],
+          [
+            44.175887,
+            10.015059
+          ],
+          [
+            44.176799,
+            10.015583
+          ],
+          [
+            44.176964,
+            10.016509
+          ],
+          [
+            44.179016,
+            10.017455
+          ],
+          [
+            44.185429,
+            10.018733
+          ],
+          [
+            44.186803,
+            10.019438
+          ],
+          [
+            44.187516,
+            10.02032
+          ],
+          [
+            44.18772,
+            10.021205
+          ],
+          [
+            44.187202,
+            10.022613
+          ],
+          [
+            44.188479,
+            10.023025
+          ],
+          [
+            44.189517,
+            10.024523
+          ],
+          [
+            44.189097,
+            10.0259
+          ],
+          [
+            44.189587,
+            10.027539
+          ],
+          [
+            44.191373,
+            10.028764
+          ],
+          [
+            44.191631,
+            10.029686
+          ],
+          [
+            44.192886,
+            10.029953
+          ],
+          [
+            44.198577,
+            10.027454
+          ],
+          [
+            44.199028,
+            10.028513
+          ],
+          [
+            44.19987,
+            10.028394
+          ],
+          [
+            44.200049,
+            10.029986
+          ],
+          [
+            44.199687,
+            10.030544
+          ],
+          [
+            44.200964,
+            10.030007
+          ],
+          [
+            44.200955,
+            10.030379
+          ],
+          [
+            44.201814,
+            10.030495
+          ],
+          [
+            44.200503,
+            10.031026
+          ],
+          [
+            44.200213,
+            10.031759
+          ],
+          [
+            44.199751,
+            10.031953
+          ],
+          [
+            44.200202,
+            10.032438
+          ],
+          [
+            44.20434,
+            10.031024
+          ],
+          [
+            44.206253,
+            10.030971
+          ],
+          [
+            44.206409,
+            10.031678
+          ],
+          [
+            44.207077,
+            10.031987
+          ],
+          [
+            44.208743,
+            10.030809
+          ],
+          [
+            44.211978,
+            10.03018
+          ],
+          [
+            44.215282,
+            10.030339
+          ],
+          [
+            44.220325,
+            10.0313
+          ],
+          [
+            44.222117,
+            10.032246
+          ],
+          [
+            44.224954,
+            10.035352
+          ],
+          [
+            44.22556,
+            10.037689
+          ],
+          [
+            44.225437,
+            10.039055
+          ],
+          [
+            44.224643,
+            10.039628
+          ],
+          [
+            44.223466,
+            10.04205
+          ],
+          [
+            44.222404,
+            10.042602
+          ],
+          [
+            44.219512,
+            10.04692
+          ],
+          [
+            44.216424,
+            10.049112
+          ],
+          [
+            44.215245,
+            10.051124
+          ],
+          [
+            44.218699,
+            10.076427
+          ],
+          [
+            44.21942,
+            10.086668
+          ],
+          [
+            44.222303,
+            10.110016
+          ],
+          [
+            44.220794,
+            10.115343
+          ],
+          [
+            44.221012,
+            10.116827
+          ],
+          [
+            44.224366,
+            10.126282
+          ],
+          [
+            44.227618,
+            10.126894
+          ],
+          [
+            44.229446,
+            10.132194
+          ],
+          [
+            44.233436,
+            10.149652
+          ],
+          [
+            44.249887,
+            10.202151
+          ],
+          [
+            44.250297,
+            10.205809
+          ],
+          [
+            44.249052,
+            10.215665
+          ],
+          [
+            44.249037,
+            10.219054
+          ],
+          [
+            44.250771,
+            10.229733
+          ],
+          [
+            44.250931,
+            10.234844
+          ],
+          [
+            44.253965,
+            10.254019
+          ],
+          [
+            44.25996,
+            10.318124
+          ],
+          [
+            44.25897,
+            10.319706
+          ],
+          [
+            44.258986,
+            10.32111
+          ],
+          [
+            44.260874,
+            10.33232
+          ],
+          [
+            44.267094,
+            10.349906
+          ],
+          [
+            44.268472,
+            10.351837
+          ],
+          [
+            44.268924,
+            10.353154
+          ],
+          [
+            44.269498,
+            10.370112
+          ],
+          [
+            44.269116,
+            10.373192
+          ],
+          [
+            44.26946,
+            10.375386
+          ],
+          [
+            44.269356,
+            10.384235
+          ],
+          [
+            44.267333,
+            10.400882
+          ],
+          [
+            44.268449,
+            10.402662
+          ],
+          [
+            44.249064,
+            10.413202
+          ],
+          [
+            44.248132,
+            10.414075
+          ],
+          [
+            44.247822,
+            10.414833
+          ],
+          [
+            44.248229,
+            10.419584
+          ],
+          [
+            44.247419,
+            10.421961
+          ],
+          [
+            44.247477,
+            10.423147
+          ],
+          [
+            44.248721,
+            10.425883
+          ],
+          [
+            44.248989,
+            10.42742
+          ],
+          [
+            44.250673,
+            10.429898
+          ],
+          [
+            44.256111,
+            10.435941
+          ],
+          [
+            44.256365,
+            10.438545
+          ],
+          [
+            44.257301,
+            10.438585
+          ],
+          [
+            44.258784,
+            10.439472
+          ],
+          [
+            44.259985,
+            10.439536
+          ],
+          [
+            44.261874,
+            10.437777
+          ],
+          [
+            44.262304,
+            10.436739
+          ],
+          [
+            44.266295,
+            10.432459
+          ],
+          [
+            44.267046,
+            10.429475
+          ],
+          [
+            44.269231,
+            10.426677
+          ],
+          [
+            44.269429,
+            10.424244
+          ],
+          [
+            44.270066,
+            10.423677
+          ],
+          [
+            44.270438,
+            10.422312
+          ],
+          [
+            44.271439,
+            10.421372
+          ],
+          [
+            44.272615,
+            10.419477
+          ],
+          [
+            44.272486,
+            10.417947
+          ],
+          [
+            44.272812,
+            10.417149
+          ],
+          [
+            44.272258,
+            10.415246
+          ],
+          [
+            44.272258,
+            10.411754
+          ],
+          [
+            44.27197,
+            10.411053
+          ],
+          [
+            44.272274,
+            10.406374
+          ],
+          [
+            44.272395,
+            10.405665
+          ],
+          [
+            44.273047,
+            10.405374
+          ],
+          [
+            44.274367,
+            10.402808
+          ],
+          [
+            44.273389,
+            10.399897
+          ],
+          [
+            44.305563,
+            10.381679
+          ],
+          [
+            44.307274,
+            10.381112
+          ],
+          [
+            44.344016,
+            10.360591
+          ],
+          [
+            44.345346,
+            10.360494
+          ],
+          [
+            44.346131,
+            10.361373
+          ],
+          [
+            44.360284,
+            10.386533
+          ],
+          [
+            44.362139,
+            10.385768
+          ],
+          [
+            44.367111,
+            10.381772
+          ],
+          [
+            44.368879,
+            10.380854
+          ],
+          [
+            44.375457,
+            10.383638
+          ],
+          [
+            44.37755,
+            10.382563
+          ],
+          [
+            44.378461,
+            10.382623
+          ],
+          [
+            44.380964,
+            10.383593
+          ],
+          [
+            44.383642,
+            10.385324
+          ],
+          [
+            44.384431,
+            10.385294
+          ],
+          [
+            44.386442,
+            10.383153
+          ],
+          [
+            44.389362,
+            10.381362
+          ],
+          [
+            44.397661,
+            10.378331
+          ],
+          [
+            44.398128,
+            10.378553
+          ],
+          [
+            44.398831,
+            10.380957
+          ],
+          [
+            44.400515,
+            10.381748
+          ],
+          [
+            44.402366,
+            10.381052
+          ],
+          [
+            44.403015,
+            10.381562
+          ],
+          [
+            44.40207,
+            10.383087
           ]
         ]
       },
       "properties": {
         "feature_type": "planned_road",
         "id": "nh-dawgacad-ceel-sheekh-bullaxaar",
-        "name": "Hargeisa – Dawgacad – Camuud – Ceel Sheekh – Bullaxaar Coastal Road",
-        "somali_name": "Waddada Dawgacad iyo Camuud (Hargeysa – Ceel Sheekh – Bullaxaar)",
+        "name": "Hargeisa \u2013 Dawgacad \u2013 Camuud \u2013 Ceel Sheekh \u2013 Bullaxaar Coastal Road",
+        "somali_name": "Waddada Dawgacad iyo Camuud (Hargeysa \u2013 Ceel Sheekh \u2013 Bullaxaar)",
         "status": "Under Construction",
-        "alignment_confidence": "Medium — verified waypoints corridor",
+        "alignment_confidence": "High \u2014 OSM road-snapped inland coastal track alignment",
         "agency": "Dawgacad Road Construction Committee (Iska-wax-u-qabso) & Diaspora",
-        "length_km": 105.0,
-        "haversine_km": 111.22,
-        "date_info": "2014–2015 escarpment paving; Oct 2023 – 2025 phased rehabilitation",
+        "length_km": 141.7,
+        "haversine_km": 141.72,
+        "date_info": "2014\u20132015 escarpment paving; Oct 2023 \u2013 2025 phased rehabilitation",
         "summary": "~105 km northern coastal corridor descending the Golis escarpment via the paved 4 km Dawgacad/Camuud mountain pass to Ceel Sheekh and Bullaxaar (Bulhar); outer coastal plain segments remain partially unpaved/rehabilitating.",
         "waypoints": [
-          "North Hargeisa / Road 200 (9.5910°N, 44.1480°E)",
-          "Golis Foothills Valley (9.8100°N, 44.1850°E)",
-          "Camuud / Dawgacad Pass (10.0422°N, 44.2292°E)",
-          "Escarpment Descent Valley (10.2200°N, 44.2450°E)",
-          "Ceel Sheekh Coastal Road (10.4200°N, 44.2606°E)",
-          "Bullaxaar / Bulhar (10.3839°N, 44.4200°E)"
+          "North Hargeisa / Road 200 (9.5910\u00b0N, 44.1480\u00b0E)",
+          "Golis Foothills Valley (9.8100\u00b0N, 44.1850\u00b0E)",
+          "Camuud / Dawgacad Pass (10.0422\u00b0N, 44.2292\u00b0E)",
+          "Escarpment Descent Valley (10.2200\u00b0N, 44.2450\u00b0E)",
+          "Ceel Sheekh Coastal Road (10.4200\u00b0N, 44.2606\u00b0E)",
+          "Bullaxaar / Bulhar (10.3839\u00b0N, 44.4200\u00b0E)"
         ],
         "sources": [
           "https://berberatoday.com/2023/10/06/guddida-hayada-dawgacad-oo-dib-udhis-ku-bilowday-wadada-dawga-cad-iyo-camuud-ee-waqooyiga-hargaysadaawo-muuqaal/",
           "https://somalilandpost.news/dawga-cad-qurba-joog-indhahooda-ku-arkay-buuraley-loo-beddelay-jid-laami-ah-dareenka-ay-ka-celiyeen-iyo-baaq-ay-jeediyeen/",
           "http://www.dawgacad.com/about-us",
           "https://www.youtube.com/watch?v=RCWiPMHfjx4"
-        ]
+        ],
+        "geometry_source": "OpenStreetMap / OSRM road-snapped"
       }
     },
     {
@@ -711,61 +2953,1634 @@
         "type": "LineString",
         "coordinates": [
           [
-            43.9965,
-            9.596
+            43.99863,
+            9.605756
           ],
           [
-            44.0038,
-            9.71
+            44.022188,
+            9.605752
           ],
           [
-            44.0028,
-            9.8337
+            44.039689,
+            9.604556
           ],
           [
-            43.9167,
-            9.9262
+            44.037945,
+            9.612772
           ],
           [
-            43.8073,
-            9.9603
+            44.035144,
+            9.623163
           ],
           [
-            43.786,
-            10.0464
+            44.03293,
+            9.633263
           ],
           [
-            43.65,
-            10.212
+            44.032948,
+            9.635095
+          ],
+          [
+            44.029945,
+            9.645961
+          ],
+          [
+            44.02966,
+            9.648797
+          ],
+          [
+            44.027881,
+            9.655236
+          ],
+          [
+            44.027324,
+            9.660696
+          ],
+          [
+            44.026963,
+            9.661089
+          ],
+          [
+            44.021837,
+            9.683643
+          ],
+          [
+            44.021211,
+            9.685491
+          ],
+          [
+            44.016643,
+            9.691973
+          ],
+          [
+            44.018848,
+            9.698603
+          ],
+          [
+            44.01778,
+            9.701929
+          ],
+          [
+            44.017872,
+            9.703399
+          ],
+          [
+            44.018692,
+            9.70515
+          ],
+          [
+            44.018365,
+            9.706641
+          ],
+          [
+            44.016323,
+            9.707783
+          ],
+          [
+            44.016217,
+            9.709234
+          ],
+          [
+            44.013099,
+            9.715784
+          ],
+          [
+            44.01203,
+            9.724974
+          ],
+          [
+            44.011332,
+            9.72712
+          ],
+          [
+            44.008839,
+            9.73065
+          ],
+          [
+            44.007341,
+            9.73382
+          ],
+          [
+            44.006563,
+            9.736085
+          ],
+          [
+            44.007151,
+            9.738788
+          ],
+          [
+            44.00593,
+            9.740553
+          ],
+          [
+            44.005691,
+            9.741559
+          ],
+          [
+            44.004489,
+            9.742613
+          ],
+          [
+            44.003343,
+            9.744796
+          ],
+          [
+            44.003313,
+            9.74951
+          ],
+          [
+            44.00296,
+            9.751955
+          ],
+          [
+            44.000441,
+            9.757884
+          ],
+          [
+            44.000626,
+            9.760861
+          ],
+          [
+            43.997069,
+            9.766538
+          ],
+          [
+            43.994101,
+            9.773108
+          ],
+          [
+            43.993352,
+            9.775951
+          ],
+          [
+            43.992684,
+            9.782097
+          ],
+          [
+            43.991095,
+            9.78615
+          ],
+          [
+            43.999158,
+            9.798345
+          ],
+          [
+            43.999672,
+            9.800511
+          ],
+          [
+            44.002791,
+            9.806998
+          ],
+          [
+            44.003042,
+            9.808195
+          ],
+          [
+            44.002733,
+            9.808666
+          ],
+          [
+            44.002599,
+            9.813687
+          ],
+          [
+            44.003023,
+            9.82012
+          ],
+          [
+            44.000332,
+            9.827814
+          ],
+          [
+            43.998621,
+            9.828083
+          ],
+          [
+            43.998446,
+            9.828375
+          ],
+          [
+            43.998514,
+            9.829671
+          ],
+          [
+            43.999116,
+            9.830586
+          ],
+          [
+            44.001001,
+            9.83119
+          ],
+          [
+            44.002514,
+            9.832148
+          ],
+          [
+            44.001001,
+            9.83119
+          ],
+          [
+            43.999116,
+            9.830586
+          ],
+          [
+            43.998514,
+            9.829671
+          ],
+          [
+            43.998446,
+            9.828375
+          ],
+          [
+            43.998621,
+            9.828083
+          ],
+          [
+            44.000332,
+            9.827814
+          ],
+          [
+            44.003023,
+            9.82012
+          ],
+          [
+            44.002849,
+            9.815879
+          ],
+          [
+            44.000058,
+            9.815898
+          ],
+          [
+            43.997911,
+            9.815503
+          ],
+          [
+            43.994021,
+            9.812995
+          ],
+          [
+            43.993844,
+            9.810701
+          ],
+          [
+            43.993005,
+            9.809025
+          ],
+          [
+            43.991768,
+            9.807643
+          ],
+          [
+            43.991302,
+            9.804933
+          ],
+          [
+            43.989236,
+            9.801182
+          ],
+          [
+            43.988518,
+            9.8045
+          ],
+          [
+            43.987257,
+            9.805674
+          ],
+          [
+            43.987284,
+            9.806493
+          ],
+          [
+            43.9862,
+            9.808512
+          ],
+          [
+            43.986431,
+            9.809918
+          ],
+          [
+            43.985058,
+            9.811673
+          ],
+          [
+            43.98473,
+            9.813193
+          ],
+          [
+            43.983733,
+            9.81482
+          ],
+          [
+            43.98187,
+            9.816064
+          ],
+          [
+            43.981018,
+            9.81802
+          ],
+          [
+            43.979741,
+            9.81906
+          ],
+          [
+            43.976475,
+            9.821016
+          ],
+          [
+            43.972429,
+            9.821412
+          ],
+          [
+            43.972086,
+            9.822358
+          ],
+          [
+            43.967711,
+            9.824834
+          ],
+          [
+            43.966263,
+            9.824758
+          ],
+          [
+            43.96449,
+            9.825545
+          ],
+          [
+            43.962676,
+            9.825114
+          ],
+          [
+            43.961846,
+            9.82555
+          ],
+          [
+            43.959577,
+            9.825096
+          ],
+          [
+            43.959235,
+            9.824594
+          ],
+          [
+            43.957976,
+            9.8267
+          ],
+          [
+            43.95553,
+            9.829242
+          ],
+          [
+            43.955571,
+            9.830953
+          ],
+          [
+            43.955097,
+            9.831776
+          ],
+          [
+            43.954369,
+            9.832624
+          ],
+          [
+            43.952053,
+            9.833321
+          ],
+          [
+            43.951236,
+            9.834168
+          ],
+          [
+            43.950303,
+            9.838152
+          ],
+          [
+            43.948053,
+            9.838275
+          ],
+          [
+            43.946653,
+            9.839639
+          ],
+          [
+            43.942765,
+            9.83995
+          ],
+          [
+            43.939572,
+            9.840876
+          ],
+          [
+            43.938642,
+            9.843351
+          ],
+          [
+            43.93623,
+            9.846247
+          ],
+          [
+            43.934882,
+            9.847108
+          ],
+          [
+            43.9347,
+            9.848644
+          ],
+          [
+            43.933667,
+            9.850186
+          ],
+          [
+            43.933915,
+            9.852017
+          ],
+          [
+            43.934443,
+            9.853039
+          ],
+          [
+            43.93433,
+            9.856066
+          ],
+          [
+            43.935056,
+            9.857595
+          ],
+          [
+            43.934826,
+            9.861844
+          ],
+          [
+            43.933867,
+            9.863937
+          ],
+          [
+            43.933912,
+            9.865755
+          ],
+          [
+            43.933416,
+            9.867445
+          ],
+          [
+            43.933635,
+            9.868632
+          ],
+          [
+            43.932889,
+            9.869223
+          ],
+          [
+            43.932206,
+            9.874244
+          ],
+          [
+            43.932844,
+            9.875894
+          ],
+          [
+            43.932046,
+            9.881271
+          ],
+          [
+            43.932274,
+            9.884258
+          ],
+          [
+            43.931842,
+            9.886094
+          ],
+          [
+            43.929903,
+            9.88926
+          ],
+          [
+            43.929773,
+            9.890455
+          ],
+          [
+            43.931673,
+            9.893226
+          ],
+          [
+            43.931163,
+            9.895522
+          ],
+          [
+            43.932083,
+            9.897635
+          ],
+          [
+            43.932392,
+            9.899946
+          ],
+          [
+            43.931571,
+            9.901964
+          ],
+          [
+            43.930245,
+            9.903576
+          ],
+          [
+            43.930255,
+            9.904442
+          ],
+          [
+            43.9282,
+            9.905938
+          ],
+          [
+            43.927556,
+            9.906937
+          ],
+          [
+            43.925691,
+            9.907483
+          ],
+          [
+            43.924405,
+            9.908694
+          ],
+          [
+            43.924187,
+            9.910219
+          ],
+          [
+            43.923148,
+            9.91135
+          ],
+          [
+            43.923863,
+            9.912556
+          ],
+          [
+            43.923597,
+            9.914358
+          ],
+          [
+            43.92388,
+            9.916764
+          ],
+          [
+            43.919537,
+            9.923927
+          ],
+          [
+            43.919264,
+            9.924946
+          ],
+          [
+            43.918776,
+            9.924695
+          ],
+          [
+            43.917283,
+            9.925222
+          ],
+          [
+            43.918776,
+            9.924695
+          ],
+          [
+            43.919107,
+            9.925101
+          ],
+          [
+            43.918131,
+            9.925607
+          ],
+          [
+            43.914875,
+            9.930158
+          ],
+          [
+            43.913814,
+            9.932931
+          ],
+          [
+            43.913594,
+            9.934837
+          ],
+          [
+            43.910938,
+            9.937235
+          ],
+          [
+            43.909781,
+            9.939093
+          ],
+          [
+            43.909124,
+            9.941543
+          ],
+          [
+            43.909255,
+            9.942903
+          ],
+          [
+            43.90976,
+            9.943393
+          ],
+          [
+            43.910219,
+            9.945018
+          ],
+          [
+            43.909828,
+            9.946439
+          ],
+          [
+            43.909049,
+            9.947428
+          ],
+          [
+            43.909044,
+            9.950142
+          ],
+          [
+            43.906339,
+            9.951658
+          ],
+          [
+            43.904594,
+            9.953398
+          ],
+          [
+            43.900575,
+            9.955936
+          ],
+          [
+            43.899702,
+            9.95686
+          ],
+          [
+            43.898389,
+            9.955749
+          ],
+          [
+            43.898073,
+            9.954562
+          ],
+          [
+            43.899152,
+            9.953251
+          ],
+          [
+            43.896086,
+            9.950898
+          ],
+          [
+            43.895615,
+            9.949966
+          ],
+          [
+            43.896038,
+            9.949457
+          ],
+          [
+            43.895922,
+            9.94889
+          ],
+          [
+            43.892562,
+            9.947641
+          ],
+          [
+            43.887882,
+            9.948554
+          ],
+          [
+            43.886954,
+            9.949114
+          ],
+          [
+            43.885872,
+            9.948219
+          ],
+          [
+            43.884467,
+            9.948456
+          ],
+          [
+            43.883867,
+            9.949563
+          ],
+          [
+            43.880385,
+            9.952762
+          ],
+          [
+            43.879201,
+            9.954654
+          ],
+          [
+            43.878031,
+            9.95546
+          ],
+          [
+            43.875005,
+            9.956337
+          ],
+          [
+            43.872448,
+            9.956095
+          ],
+          [
+            43.871305,
+            9.954915
+          ],
+          [
+            43.870986,
+            9.954033
+          ],
+          [
+            43.870444,
+            9.953884
+          ],
+          [
+            43.866666,
+            9.953901
+          ],
+          [
+            43.865155,
+            9.954301
+          ],
+          [
+            43.860785,
+            9.954528
+          ],
+          [
+            43.859835,
+            9.954977
+          ],
+          [
+            43.854773,
+            9.955635
+          ],
+          [
+            43.853395,
+            9.95615
+          ],
+          [
+            43.852299,
+            9.956139
+          ],
+          [
+            43.851219,
+            9.955304
+          ],
+          [
+            43.850569,
+            9.95525
+          ],
+          [
+            43.849217,
+            9.957881
+          ],
+          [
+            43.8469,
+            9.959673
+          ],
+          [
+            43.846293,
+            9.959751
+          ],
+          [
+            43.845254,
+            9.960796
+          ],
+          [
+            43.842815,
+            9.961439
+          ],
+          [
+            43.842241,
+            9.961929
+          ],
+          [
+            43.840749,
+            9.961937
+          ],
+          [
+            43.838771,
+            9.962715
+          ],
+          [
+            43.837344,
+            9.962472
+          ],
+          [
+            43.835488,
+            9.962812
+          ],
+          [
+            43.833481,
+            9.963509
+          ],
+          [
+            43.832204,
+            9.964362
+          ],
+          [
+            43.82997,
+            9.963695
+          ],
+          [
+            43.827156,
+            9.963975
+          ],
+          [
+            43.826131,
+            9.96343
+          ],
+          [
+            43.822608,
+            9.963077
+          ],
+          [
+            43.819957,
+            9.961886
+          ],
+          [
+            43.818683,
+            9.960809
+          ],
+          [
+            43.817423,
+            9.961359
+          ],
+          [
+            43.81638,
+            9.960914
+          ],
+          [
+            43.814787,
+            9.960814
+          ],
+          [
+            43.813734,
+            9.959619
+          ],
+          [
+            43.810861,
+            9.958469
+          ],
+          [
+            43.809413,
+            9.958542
+          ],
+          [
+            43.807481,
+            9.95971
+          ],
+          [
+            43.807539,
+            9.965012
+          ],
+          [
+            43.808759,
+            9.968106
+          ],
+          [
+            43.808532,
+            9.96932
+          ],
+          [
+            43.809327,
+            9.971581
+          ],
+          [
+            43.809062,
+            9.977125
+          ],
+          [
+            43.808365,
+            9.978855
+          ],
+          [
+            43.808244,
+            9.980899
+          ],
+          [
+            43.807023,
+            9.982354
+          ],
+          [
+            43.806789,
+            9.983459
+          ],
+          [
+            43.803322,
+            9.98621
+          ],
+          [
+            43.801135,
+            9.990431
+          ],
+          [
+            43.800005,
+            9.990789
+          ],
+          [
+            43.799494,
+            9.991902
+          ],
+          [
+            43.798525,
+            9.992023
+          ],
+          [
+            43.798236,
+            9.994044
+          ],
+          [
+            43.798954,
+            9.996951
+          ],
+          [
+            43.798656,
+            9.997932
+          ],
+          [
+            43.798978,
+            9.999446
+          ],
+          [
+            43.798355,
+            9.999678
+          ],
+          [
+            43.796776,
+            10.001944
+          ],
+          [
+            43.794493,
+            10.002804
+          ],
+          [
+            43.793278,
+            10.004736
+          ],
+          [
+            43.791626,
+            10.005933
+          ],
+          [
+            43.790513,
+            10.007583
+          ],
+          [
+            43.788886,
+            10.008347
+          ],
+          [
+            43.787301,
+            10.010189
+          ],
+          [
+            43.784272,
+            10.010871
+          ],
+          [
+            43.78296,
+            10.012745
+          ],
+          [
+            43.782692,
+            10.013249
+          ],
+          [
+            43.782699,
+            10.016718
+          ],
+          [
+            43.781211,
+            10.018891
+          ],
+          [
+            43.780957,
+            10.01974
+          ],
+          [
+            43.781258,
+            10.020162
+          ],
+          [
+            43.780546,
+            10.022429
+          ],
+          [
+            43.781891,
+            10.025159
+          ],
+          [
+            43.781343,
+            10.026236
+          ],
+          [
+            43.782202,
+            10.027829
+          ],
+          [
+            43.782885,
+            10.030797
+          ],
+          [
+            43.782634,
+            10.032794
+          ],
+          [
+            43.783561,
+            10.03703
+          ],
+          [
+            43.783257,
+            10.03844
+          ],
+          [
+            43.783765,
+            10.04
+          ],
+          [
+            43.783732,
+            10.041811
+          ],
+          [
+            43.78472,
+            10.043538
+          ],
+          [
+            43.785519,
+            10.044176
+          ],
+          [
+            43.785215,
+            10.045569
+          ],
+          [
+            43.78592,
+            10.045191
+          ],
+          [
+            43.787322,
+            10.046107
+          ],
+          [
+            43.786616,
+            10.046993
+          ],
+          [
+            43.785129,
+            10.047467
+          ],
+          [
+            43.785082,
+            10.049698
+          ],
+          [
+            43.785975,
+            10.050792
+          ],
+          [
+            43.786376,
+            10.051932
+          ],
+          [
+            43.785774,
+            10.053157
+          ],
+          [
+            43.785639,
+            10.054687
+          ],
+          [
+            43.788805,
+            10.056797
+          ],
+          [
+            43.788769,
+            10.057636
+          ],
+          [
+            43.790182,
+            10.06026
+          ],
+          [
+            43.78903,
+            10.061224
+          ],
+          [
+            43.789775,
+            10.061618
+          ],
+          [
+            43.790108,
+            10.062538
+          ],
+          [
+            43.792299,
+            10.06387
+          ],
+          [
+            43.792009,
+            10.065208
+          ],
+          [
+            43.801233,
+            10.070068
+          ],
+          [
+            43.802415,
+            10.071684
+          ],
+          [
+            43.803832,
+            10.072821
+          ],
+          [
+            43.804292,
+            10.073834
+          ],
+          [
+            43.80396,
+            10.074373
+          ],
+          [
+            43.80318,
+            10.075258
+          ],
+          [
+            43.801261,
+            10.07586
+          ],
+          [
+            43.800051,
+            10.076736
+          ],
+          [
+            43.80012,
+            10.077955
+          ],
+          [
+            43.799815,
+            10.078338
+          ],
+          [
+            43.799161,
+            10.07853
+          ],
+          [
+            43.798018,
+            10.080487
+          ],
+          [
+            43.79694,
+            10.080633
+          ],
+          [
+            43.796866,
+            10.083349
+          ],
+          [
+            43.795776,
+            10.083776
+          ],
+          [
+            43.792736,
+            10.083869
+          ],
+          [
+            43.789166,
+            10.081162
+          ],
+          [
+            43.787906,
+            10.080927
+          ],
+          [
+            43.786818,
+            10.082546
+          ],
+          [
+            43.78369,
+            10.08286
+          ],
+          [
+            43.782908,
+            10.083506
+          ],
+          [
+            43.780706,
+            10.084057
+          ],
+          [
+            43.780266,
+            10.084631
+          ],
+          [
+            43.778899,
+            10.084673
+          ],
+          [
+            43.778077,
+            10.08398
+          ],
+          [
+            43.776141,
+            10.083501
+          ],
+          [
+            43.77099,
+            10.085751
+          ],
+          [
+            43.768424,
+            10.085749
+          ],
+          [
+            43.766668,
+            10.086299
+          ],
+          [
+            43.764515,
+            10.0862
+          ],
+          [
+            43.764072,
+            10.086453
+          ],
+          [
+            43.761417,
+            10.08615
+          ],
+          [
+            43.757655,
+            10.086645
+          ],
+          [
+            43.755656,
+            10.087899
+          ],
+          [
+            43.755134,
+            10.087338
+          ],
+          [
+            43.75443,
+            10.088575
+          ],
+          [
+            43.753825,
+            10.088847
+          ],
+          [
+            43.749471,
+            10.089547
+          ],
+          [
+            43.747797,
+            10.090445
+          ],
+          [
+            43.746864,
+            10.091381
+          ],
+          [
+            43.742423,
+            10.093659
+          ],
+          [
+            43.740989,
+            10.093376
+          ],
+          [
+            43.740134,
+            10.09399
+          ],
+          [
+            43.738158,
+            10.09455
+          ],
+          [
+            43.737187,
+            10.094476
+          ],
+          [
+            43.736874,
+            10.09401
+          ],
+          [
+            43.735814,
+            10.093763
+          ],
+          [
+            43.73112,
+            10.095503
+          ],
+          [
+            43.727885,
+            10.099798
+          ],
+          [
+            43.724449,
+            10.101181
+          ],
+          [
+            43.722462,
+            10.103158
+          ],
+          [
+            43.720837,
+            10.103485
+          ],
+          [
+            43.719655,
+            10.103272
+          ],
+          [
+            43.719026,
+            10.104292
+          ],
+          [
+            43.715788,
+            10.105075
+          ],
+          [
+            43.715239,
+            10.105913
+          ],
+          [
+            43.713159,
+            10.107016
+          ],
+          [
+            43.712678,
+            10.108063
+          ],
+          [
+            43.70997,
+            10.108282
+          ],
+          [
+            43.705322,
+            10.110593
+          ],
+          [
+            43.703981,
+            10.110788
+          ],
+          [
+            43.702929,
+            10.111374
+          ],
+          [
+            43.700572,
+            10.114271
+          ],
+          [
+            43.699697,
+            10.116594
+          ],
+          [
+            43.693062,
+            10.120759
+          ],
+          [
+            43.69085,
+            10.123508
+          ],
+          [
+            43.688897,
+            10.123982
+          ],
+          [
+            43.684876,
+            10.127044
+          ],
+          [
+            43.681637,
+            10.128545
+          ],
+          [
+            43.67702,
+            10.131674
+          ],
+          [
+            43.675275,
+            10.133298
+          ],
+          [
+            43.67281,
+            10.137589
+          ],
+          [
+            43.670124,
+            10.139706
+          ],
+          [
+            43.663744,
+            10.142865
+          ],
+          [
+            43.660903,
+            10.143608
+          ],
+          [
+            43.658669,
+            10.144792
+          ],
+          [
+            43.656658,
+            10.144967
+          ],
+          [
+            43.653533,
+            10.147812
+          ],
+          [
+            43.650274,
+            10.149664
+          ],
+          [
+            43.646432,
+            10.152954
+          ],
+          [
+            43.641751,
+            10.156034
+          ],
+          [
+            43.638106,
+            10.157737
+          ],
+          [
+            43.636592,
+            10.159645
+          ],
+          [
+            43.634855,
+            10.162751
+          ],
+          [
+            43.632666,
+            10.164331
+          ],
+          [
+            43.631312,
+            10.166231
+          ],
+          [
+            43.629404,
+            10.16809
+          ],
+          [
+            43.624757,
+            10.171271
+          ],
+          [
+            43.620301,
+            10.179595
+          ],
+          [
+            43.620921,
+            10.182431
+          ],
+          [
+            43.620626,
+            10.184337
+          ],
+          [
+            43.620918,
+            10.185145
+          ],
+          [
+            43.620899,
+            10.187482
+          ],
+          [
+            43.620508,
+            10.188115
+          ],
+          [
+            43.620859,
+            10.1893
+          ],
+          [
+            43.62175,
+            10.190106
+          ],
+          [
+            43.622235,
+            10.191782
+          ],
+          [
+            43.624161,
+            10.19386
+          ],
+          [
+            43.624898,
+            10.196136
+          ],
+          [
+            43.626984,
+            10.198086
+          ],
+          [
+            43.629083,
+            10.20109
+          ],
+          [
+            43.630097,
+            10.203243
+          ],
+          [
+            43.63254,
+            10.206558
+          ],
+          [
+            43.632056,
+            10.207949
+          ],
+          [
+            43.630792,
+            10.209186
+          ],
+          [
+            43.629265,
+            10.212686
+          ],
+          [
+            43.628052,
+            10.21338
+          ],
+          [
+            43.627064,
+            10.21344
+          ],
+          [
+            43.626677,
+            10.215008
+          ],
+          [
+            43.625727,
+            10.216014
+          ],
+          [
+            43.62619,
+            10.221774
+          ],
+          [
+            43.62521,
+            10.223538
+          ],
+          [
+            43.624719,
+            10.227107
+          ],
+          [
+            43.624284,
+            10.227931
+          ],
+          [
+            43.626854,
+            10.23445
+          ],
+          [
+            43.626834,
+            10.237702
           ]
         ]
       },
       "properties": {
         "feature_type": "planned_road",
         "id": "nh-hargeisa-agabar-garbodadar",
-        "name": "Hargeisa – Darasalam – Agabar – Garbodadar Corridor (Green Roads for Water)",
-        "somali_name": "Waddada Hargeysa – Daarasalaam – Agabar – Garbadadar",
+        "name": "Hargeisa \u2013 Darasalam \u2013 Agabar \u2013 Garbodadar Corridor (Green Roads for Water)",
+        "somali_name": "Waddada Hargeysa \u2013 Daarasalaam \u2013 Agabar \u2013 Garbadadar",
         "status": "Proposed",
-        "alignment_confidence": "Medium — verified waypoints corridor",
+        "alignment_confidence": "Medium \u2014 OSM corridor anchored at Damal KG / Road 200 NW junction",
         "agency": "Somaliland RDA & MoTRD / Welthungerhilfe (WHH) / MetaMeta (NDP III)",
-        "length_km": 110.0,
-        "haversine_km": 86.51,
+        "length_km": 121.3,
+        "haversine_km": 121.27,
         "date_info": "Feb 2022 Green Roads for Water scoping; Jul 2025 ceremonial Agabar stone",
-        "summary": "110 km climate-resilient feeder corridor under NDP III linking NW Hargeisa via Darasalam, Agabar, Aada, and Ali-Haidh toward Garbodadar (polyline stops at Maroodi Jeex/Salal approach 43.6500°E; Garbodadar town center is 3.8 km further NW at 10.2377°N, 43.6268°E).",
+        "summary": "110 km climate-resilient feeder corridor under NDP III linking NW Hargeisa via Darasalam, Agabar, Aada, and Ali-Haidh toward Garbodadar (polyline stops at Maroodi Jeex/Salal approach 43.6500\u00b0E; Garbodadar town center is 3.8 km further NW at 10.2377\u00b0N, 43.6268\u00b0E).",
         "waypoints": [
-          "Hargeisa NW / Shifo Hospital (9.5960°N, 43.9965°E)",
-          "Darasalam (9.8337°N, 44.0028°E)",
-          "Agabar (9.9262°N, 43.9167°E)",
-          "Aada (9.9603°N, 43.8073°E)",
-          "Ali-Haidh (10.0464°N, 43.7860°E)",
-          "Garbodadar Approach (10.2120°N, 43.6500°E; town at 10.2377°N, 43.6268°E)"
+          "Hargeisa NW / Shifo Hospital (9.5960\u00b0N, 43.9965\u00b0E)",
+          "Darasalam (9.8337\u00b0N, 44.0028\u00b0E)",
+          "Agabar (9.9262\u00b0N, 43.9167\u00b0E)",
+          "Aada (9.9603\u00b0N, 43.8073\u00b0E)",
+          "Ali-Haidh (10.0464\u00b0N, 43.7860\u00b0E)",
+          "Garbodadar Approach (10.2120\u00b0N, 43.6500\u00b0E; town at 10.2377\u00b0N, 43.6268\u00b0E)"
         ],
         "sources": [
           "https://roadsforwater.org/green-roads-for-water-scoping-study-in-somaliland/",
           "https://roadsforwater.org/wp-content/uploads/2022/02/08022022_Final-Report_GR4W_Somaliland.pdf",
           "https://www.youtube.com/watch?v=vJ3NsL85ubo",
           "https://www.youtube.com/watch?v=qQvFJgWtOAU"
-        ]
+        ],
+        "geometry_source": "OpenStreetMap / OSRM road-snapped"
       }
     },
     {
@@ -774,16 +4589,152 @@
         "type": "LineString",
         "coordinates": [
           [
-            44.455,
-            9.812
+            44.441955,
+            9.811744
           ],
           [
-            44.4506,
-            9.795
+            44.441012,
+            9.811078
           ],
           [
-            44.4436,
-            9.7809
+            44.439726,
+            9.810896
+          ],
+          [
+            44.439111,
+            9.810541
+          ],
+          [
+            44.438163,
+            9.80829
+          ],
+          [
+            44.437034,
+            9.806646
+          ],
+          [
+            44.436317,
+            9.805961
+          ],
+          [
+            44.434843,
+            9.804924
+          ],
+          [
+            44.432645,
+            9.803755
+          ],
+          [
+            44.431513,
+            9.803692
+          ],
+          [
+            44.430151,
+            9.803148
+          ],
+          [
+            44.428192,
+            9.801602
+          ],
+          [
+            44.427153,
+            9.800574
+          ],
+          [
+            44.426173,
+            9.800124
+          ],
+          [
+            44.423312,
+            9.79833
+          ],
+          [
+            44.422119,
+            9.797198
+          ],
+          [
+            44.421596,
+            9.796478
+          ],
+          [
+            44.421558,
+            9.796126
+          ],
+          [
+            44.420759,
+            9.795219
+          ],
+          [
+            44.421389,
+            9.795043
+          ],
+          [
+            44.422063,
+            9.794269
+          ],
+          [
+            44.422606,
+            9.793017
+          ],
+          [
+            44.422993,
+            9.791378
+          ],
+          [
+            44.423478,
+            9.790861
+          ],
+          [
+            44.423976,
+            9.789896
+          ],
+          [
+            44.424027,
+            9.789366
+          ],
+          [
+            44.425303,
+            9.785688
+          ],
+          [
+            44.426426,
+            9.783493
+          ],
+          [
+            44.427362,
+            9.782289
+          ],
+          [
+            44.427761,
+            9.780444
+          ],
+          [
+            44.42777,
+            9.779347
+          ],
+          [
+            44.428094,
+            9.778431
+          ],
+          [
+            44.429411,
+            9.777087
+          ],
+          [
+            44.431436,
+            9.77655
+          ],
+          [
+            44.432344,
+            9.776154
+          ],
+          [
+            44.432867,
+            9.775542
+          ],
+          [
+            44.433456,
+            9.774006
           ]
         ]
       },
@@ -793,22 +4744,23 @@
         "name": "Laas Geel Heritage Access & Site Infrastructure (off Berbera Corridor)",
         "somali_name": "Waddada & Kaabayaasha Goobta Laasgeel",
         "status": "Funded / Tendered",
-        "alignment_confidence": "High — documented alignment",
+        "alignment_confidence": "High \u2014 OSM road-snapped alignment",
         "agency": "AFD / Expertise France / Ministry of Trade & Tourism / ADFD (Berbera Corridor)",
-        "length_km": 3.7,
-        "haversine_km": 3.7,
-        "date_info": "€2M AFD/Expertise France program; Dacar-Budhuq Bridge opened Feb 2022",
-        "summary": "Heritage visitor access and pathway upgrading branching ~4–5 km south off the Hargeisa–Dacar Budhuq–Berbera highway (A1) to the Laas Geel Neolithic rock art complex.",
+        "length_km": 6.0,
+        "haversine_km": 6.0,
+        "date_info": "\u20ac2M AFD/Expertise France program; Dacar-Budhuq Bridge opened Feb 2022",
+        "summary": "Heritage visitor access and pathway upgrading branching ~4\u20135 km south off the Hargeisa\u2013Dacar Budhuq\u2013Berbera highway (A1) to the Laas Geel Neolithic rock art complex.",
         "waypoints": [
-          "Berbera Corridor (A1) Turnoff (9.8120°N, 44.4550°E)",
-          "Laas Geel Access Track (9.7950°N, 44.4506°E)",
-          "Laas Geel Rock Art Site (9.7809°N, 44.4436°E)"
+          "Berbera Corridor (A1) Turnoff (9.8120\u00b0N, 44.4550\u00b0E)",
+          "Laas Geel Access Track (9.7950\u00b0N, 44.4506\u00b0E)",
+          "Laas Geel Rock Art Site (9.7809\u00b0N, 44.4436\u00b0E)"
         ],
         "sources": [
           "https://www.afd.fr/en/countries-regions/somalia",
           "https://www.expertisefrance.fr/en/projects/protection-and-promotion-somalilands-archaeological-heritage",
           "https://www.somalilandstandard.com/president-opens-dacar-budhuq-valley-bridge-funded-by-uae/"
-        ]
+        ],
+        "geometry_source": "OpenStreetMap / OSRM road-snapped"
       }
     }
   ]
