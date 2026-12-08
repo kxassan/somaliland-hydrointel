@@ -694,7 +694,8 @@ export function createMapEngine(containerId, gridData, vectorsData, hydroMath, c
     });
   } else {
     map.fitBounds(imageBounds, {
-      padding: [24, 24],
+      paddingTopLeft: [16, 130],
+      paddingBottomRight: [16, 90],
       maxZoom: 6,
       animate: false
     });
@@ -2175,9 +2176,9 @@ export function createMapEngine(containerId, gridData, vectorsData, hydroMath, c
   function fitNationalBounds() {
     const isDesktop = map.getContainer().clientWidth >= 960;
     map.flyToBounds(imageBounds, {
-      paddingTopLeft: isDesktop ? [24, 76] : [24, 24],
-      paddingBottomRight: isDesktop ? [450, 20] : [24, 24],
-      maxZoom: 7,
+      paddingTopLeft: isDesktop ? [24, 76] : [16, 130],
+      paddingBottomRight: isDesktop ? [450, 20] : [16, 90],
+      maxZoom: 6,
       duration: 0.75
     });
   }

@@ -311,8 +311,15 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
   // Cached DOM references
   const dom = {
     body: document.body,
+    commandBar: document.querySelector('.command-bar'),
     drawer: document.getElementById('intel-drawer'),
     btnToggleDrawer: document.getElementById('btn-toggle-drawer'),
+    mobilePeekBar: document.getElementById('mobile-peek-bar'),
+    mobilePeekLocation: document.getElementById('mobile-peek-location'),
+    mobilePeekMetrics: document.getElementById('mobile-peek-metrics'),
+    mobileSheetHeader: document.getElementById('mobile-sheet-header'),
+    mobileSheetTitle: document.getElementById('mobile-sheet-title'),
+    btnMobileDrawerClose: document.getElementById('btn-mobile-drawer-close'),
     btnToggleHud: document.getElementById('btn-toggle-hud'),
     hudToggleLabel: document.getElementById('hud-toggle-label'),
     hudControlsPanel: document.getElementById('hud-controls-panel'),
@@ -761,9 +768,14 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
 
   function setDrawerOpen(open) {
     if (!dom.drawer) return;
-    dom.drawer.classList.toggle('is-collapsed', !open);
-    dom.body.classList.toggle('drawer-collapsed', !open);
-    dom.btnToggleDrawer?.setAttribute('aria-expanded', String(open));
+    const isOpen = Boolean(open);
+    if (isOpen && window.matchMedia('(max-width: 900px)').matches) {
+      setHudControlsOpen(false, { persist: false });
+    }
+    dom.drawer.classList.toggle('is-collapsed', !isOpen);
+    dom.body.classList.toggle('drawer-collapsed', !isOpen);
+    dom.btnToggleDrawer?.setAttribute('aria-expanded', String(isOpen));
+    dom.mobilePeekBar?.setAttribute('aria-expanded', String(isOpen));
   }
 
   function setHudControlsOpen(open, { persist = true } = {}) {
@@ -1033,6 +1045,9 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     if (!site.inBounds) {
       const reason = site.outsideReason || 'Outside Somaliland & Puntland Territory';
       if (dom.dossierLocation) dom.dossierLocation.textContent = reason;
+      if (dom.mobilePeekLocation) dom.mobilePeekLocation.textContent = reason;
+      if (dom.mobileSheetTitle) dom.mobileSheetTitle.textContent = reason;
+      if (dom.mobilePeekMetrics) dom.mobilePeekMetrics.textContent = 'Out of Bounds';
       if (dom.dossierFeasibility) {
         dom.dossierFeasibility.textContent = 'Out of Bounds';
         dom.dossierFeasibility.className = 'feasibility-badge badge-low';
@@ -1049,6 +1064,11 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
 
     const locName = resolvePlaceName(site.lat, site.lng);
     if (dom.dossierLocation) dom.dossierLocation.textContent = locName;
+    if (dom.mobilePeekLocation) dom.mobilePeekLocation.textContent = locName;
+    if (dom.mobileSheetTitle) dom.mobileSheetTitle.textContent = locName;
+    if (dom.mobilePeekMetrics) {
+      dom.mobilePeekMetrics.textContent = `SWL ${formatNum(site.swl, 0)} m · ${formatNum(site.yieldDay, 0)} m³/d`;
+    }
     if (dom.dossierFeasibility) {
       dom.dossierFeasibility.textContent = site.feasibilityGrade;
       dom.dossierFeasibility.className = `feasibility-badge ${getFeasibilityClass(site.feasibilityGrade)}`;
@@ -2819,11 +2839,67 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
       }
     });
 
-    // Drawer toggle & tabs
+    // Drawer toggle, mobile peek bar & bottom-sheet swipe-down
     dom.btnToggleDrawer?.addEventListener('click', () => {
       const isCollapsed = dom.drawer?.classList.contains('is-collapsed');
       setDrawerOpen(Boolean(isCollapsed));
     });
+
+    dom.mobilePeekBar?.addEventListener('click', () => {
+      setDrawerOpen(true);
+    });
+
+    dom.btnMobileDrawerClose?.addEventListener('click', () => {
+      setDrawerOpen(false);
+    });
+
+    if (dom.mobileSheetHeader) {
+      let dragStartY = null;
+      let dragDeltaY = 0;
+      dom.mobileSheetHeader.addEventListener(
+        'touchstart',
+        (e) => {
+          if (e.target.closest('button')) return;
+          dragStartY = e.touches?.[0]?.clientY ?? null;
+          dragDeltaY = 0;
+        },
+        { passive: true }
+      );
+      dom.mobileSheetHeader.addEventListener(
+        'touchmove',
+        (e) => {
+          if (dragStartY === null) return;
+          const curY = e.touches?.[0]?.clientY ?? dragStartY;
+          dragDeltaY = curY - dragStartY;
+        },
+        { passive: true }
+      );
+      dom.mobileSheetHeader.addEventListener(
+        'touchend',
+        () => {
+          if (dragStartY !== null && dragDeltaY > 55) {
+            setDrawerOpen(false);
+          }
+          dragStartY = null;
+          dragDeltaY = 0;
+        },
+        { passive: true }
+      );
+    }
+
+    const syncCommandBarHeight = () => {
+      if (!dom.commandBar) return;
+      const h = Math.ceil(dom.commandBar.getBoundingClientRect().height);
+      if (h > 0) {
+        document.documentElement.style.setProperty('--cmd-actual-h', `${h}px`);
+      }
+    };
+    syncCommandBarHeight();
+    if (typeof ResizeObserver !== 'undefined' && dom.commandBar) {
+      const cmdRo = new ResizeObserver(syncCommandBarHeight);
+      cmdRo.observe(dom.commandBar);
+    }
+    window.addEventListener('resize', syncCommandBarHeight);
 
     dom.btnToggleHud?.addEventListener('click', () => {
       const isOpen = dom.btnToggleHud?.getAttribute('aria-expanded') === 'true';
@@ -3351,6 +3427,10 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
 
   // Initialize UI
   bindEvents();
+  const isMobileViewport = window.matchMedia('(max-width: 900px)').matches;
+  if (isMobileViewport) {
+    setDrawerOpen(false);
+  }
   let initialHudOpen = false;
   try {
     initialHudOpen = localStorage.getItem('hydrointel_hud_open') === 'true';

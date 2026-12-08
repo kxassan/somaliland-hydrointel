@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="color-scheme" content="dark">
     <link rel="icon" href="data:,">
     <title>Somaliland &amp; Puntland HydroIntel Pro — Subsurface &amp; Aquifer Intelligence</title>
@@ -101,18 +101,18 @@
 
             <!-- Quick Actions -->
             <div class="actions-cluster">
-                <button id="btn-draw-transect" type="button" class="cmd-btn" aria-pressed="false" title="Draw custom A → B hydrogeological cross-section on map">
+                <button id="btn-draw-transect" type="button" class="cmd-btn" aria-pressed="false" aria-label="Draw custom hydrogeological cross-section" title="Draw custom A → B hydrogeological cross-section on map">
                     <i class="fa-solid fa-wave-square" aria-hidden="true"></i>
                     <span class="cmd-btn-label">Cross-Section Draw</span>
                 </button>
 
-                <button id="btn-methodology" type="button" class="cmd-btn" title="View model calibration &amp; methodology">
+                <button id="btn-methodology" type="button" class="cmd-btn" aria-label="View model calibration and methodology" title="View model calibration &amp; methodology">
                     <i class="fa-solid fa-book-open" aria-hidden="true"></i>
                     <span class="cmd-btn-label">Methodology</span>
                 </button>
 
                 <div class="export-dropdown" id="export-dropdown">
-                    <button id="btn-export" type="button" class="cmd-btn cmd-btn-accent" aria-haspopup="menu" aria-expanded="false">
+                    <button id="btn-export" type="button" class="cmd-btn cmd-btn-accent" aria-label="Export data and reports" aria-haspopup="menu" aria-expanded="false">
                         <i class="fa-solid fa-file-export" aria-hidden="true"></i>
                         <span class="cmd-btn-label">Export</span>
                         <i class="fa-solid fa-chevron-down chevron-sm" aria-hidden="true"></i>
@@ -138,7 +138,7 @@
                     </div>
                 </div>
 
-                <button id="btn-toggle-drawer" type="button" class="cmd-btn cmd-btn-icon" aria-expanded="true" aria-controls="intel-drawer" title="Toggle Intelligence Drawer">
+                <button id="btn-toggle-drawer" type="button" class="cmd-btn cmd-btn-icon" aria-label="Toggle site intelligence drawer" aria-expanded="true" aria-controls="intel-drawer" title="Toggle Intelligence Drawer">
                     <i class="fa-solid fa-sidebar-flip fa-table-list" aria-hidden="true"></i>
                 </button>
             </div>
@@ -289,8 +289,30 @@
             </div>
         </aside>
 
-        <!-- Collapsible Right Intelligence Drawer -->
+        <!-- Mobile Bottom Peek Summary Bar (Visible when sheet is collapsed on mobile) -->
+        <button type="button" id="mobile-peek-bar" class="mobile-peek-bar" aria-controls="intel-drawer" aria-expanded="false">
+            <span class="mobile-peek-grip" aria-hidden="true"></span>
+            <span class="mobile-peek-main">
+                <strong id="mobile-peek-location">Geed Deeble Wellfield</strong>
+                <span id="mobile-peek-metrics" class="mono-val">SWL -- · Yield --</span>
+            </span>
+            <span class="mobile-peek-cta">
+                <span>Details</span>
+                <i class="fa-solid fa-chevron-up" aria-hidden="true"></i>
+            </span>
+        </button>
+
+        <!-- Collapsible Right Intelligence Drawer (Bottom Sheet on Mobile) -->
         <aside id="intel-drawer" class="intel-drawer" aria-label="Subsurface Site Intelligence Drawer">
+            <div class="mobile-sheet-header" id="mobile-sheet-header">
+                <div class="mobile-sheet-grip" aria-hidden="true"></div>
+                <div class="mobile-sheet-title-row">
+                    <span id="mobile-sheet-title" class="mobile-sheet-title">Site Intelligence</span>
+                    <button type="button" id="btn-mobile-drawer-close" class="mobile-sheet-close-btn" aria-label="Close site intelligence drawer">
+                        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </div>
             <div class="drawer-tabs" role="tablist" aria-label="Intelligence views">
                 <button type="button" class="drawer-tab is-active" role="tab" id="tab-btn-dossier" data-tab="dossier" aria-selected="true" aria-controls="panel-dossier">
                     <i class="fa-solid fa-location-dot" aria-hidden="true"></i>

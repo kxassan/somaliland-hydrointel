@@ -54,7 +54,18 @@ body {
     font-family: var(--font-sans);
     font-size: 13px;
     line-height: 1.45;
+    overflow-wrap: break-word;
     -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+    text-wrap: balance;
+}
+
+:where(a, code) {
+    overflow-wrap: anywhere;
 }
 
 canvas {
@@ -871,6 +882,12 @@ button {
 /* ==========================================================================
    Collapsible Right Intelligence Drawer (440px Desktop)
    ========================================================================== */
+
+/* Desktop defaults: mobile bottom-sheet header & peek bar stay hidden > 900px */
+.mobile-sheet-header,
+.mobile-peek-bar {
+    display: none;
+}
 
 .intel-drawer {
     position: absolute;
@@ -2917,43 +2934,382 @@ body.drawer-collapsed .leaflet-bottom.leaflet-right {
 
 @media (max-width: 900px) {
     .command-bar {
+        top: max(8px, env(safe-area-inset-top, 0px));
+        left: max(8px, env(safe-area-inset-left, 0px));
+        right: max(8px, env(safe-area-inset-right, 0px));
+        min-height: 0;
         flex-wrap: wrap;
+        gap: 6px 8px;
+        padding: 7px 9px;
+    }
+
+    .brand-cluster {
+        min-width: 0;
+        flex: 1 1 auto;
         gap: 8px;
-        padding: 8px 10px;
+    }
+
+    .brand-mark {
+        width: 30px;
+        height: 30px;
+        flex-shrink: 0;
+    }
+
+    .brand-title {
+        font-size: clamp(12.5px, 3.4vw, 15px);
+        line-height: 1.15;
+    }
+
+    .actions-cluster {
+        flex-shrink: 0;
+        gap: 4px;
+    }
+
+    .actions-cluster .cmd-btn {
+        padding: 6px 9px;
     }
 
     .search-cluster {
-        order: 3;
+        order: 2;
         flex: 1 1 100%;
         max-width: none;
+        min-width: 0;
     }
 
-    .mode-switcher {
-        order: 2;
-        overflow-x: auto;
-        max-width: 100%;
+    .search-kbd {
+        display: none;
     }
 
-    .hud-top-left {
-        top: 124px;
+    .dropdown-menu {
+        right: 0;
         max-width: calc(100vw - 24px);
     }
 
-    .basemap-card {
+    .mode-switcher {
+        order: 3;
+        flex: 1 1 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        max-width: 100%;
+    }
+
+    .mode-switcher::-webkit-scrollbar {
+        display: none;
+    }
+
+    .mode-btn {
+        flex: 1 0 auto;
+        white-space: nowrap;
+        padding: 6px 10px;
+        font-size: 11.5px;
+    }
+
+    .hud-top-left {
+        top: calc(var(--cmd-actual-h, 138px) + max(8px, env(safe-area-inset-top, 0px)) + 8px);
+        left: max(8px, env(safe-area-inset-left, 0px));
+        max-width: calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+    }
+
+    .hud-controls-panel {
+        max-height: calc(100dvh - var(--cmd-actual-h, 138px) - 140px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding-right: 2px;
+        pointer-events: auto;
+    }
+
+    .basemap-card,
+    .layers-card,
+    .sat-submode-card {
+        width: 100%;
+    }
+
+    .basemap-card,
+    .sat-submode-card {
         flex-wrap: wrap;
+    }
+
+    .pill-group,
+    .chip-group {
+        flex-wrap: wrap;
+        gap: 6px;
     }
 
     .region-jump-wrap {
         padding-left: 0;
         border-left: none;
+        width: 100%;
+    }
+
+    .region-jump-select {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    /* Hide hover-only telemetry pill on mobile (metrics live in bottom peek bar) */
+    #cursor-telemetry {
+        display: none;
     }
 
     .hud-bottom-left {
-        max-width: calc(100vw - 24px);
+        left: max(8px, env(safe-area-inset-left, 0px));
+        bottom: calc(70px + max(10px, env(safe-area-inset-bottom, 0px)));
+        max-width: calc(100vw - 74px);
     }
 
+    .legend-card {
+        min-width: 0;
+        width: min(230px, calc(100vw - 78px));
+        padding: 7px 10px;
+    }
+
+    /* Keep Leaflet zoom controls cleanly clear of the bottom peek bar & never shift 440px left */
+    body:not(.drawer-collapsed) .leaflet-bottom.leaflet-right,
+    body.drawer-collapsed .leaflet-bottom.leaflet-right {
+        right: max(8px, env(safe-area-inset-right, 0px)) !important;
+        bottom: calc(70px + max(10px, env(safe-area-inset-bottom, 0px))) !important;
+    }
+
+    /* Mobile Bottom Peek Bar (visible when drawer is collapsed) */
+    body.drawer-collapsed .mobile-peek-bar {
+        position: absolute;
+        left: max(10px, env(safe-area-inset-left, 0px));
+        right: max(10px, env(safe-area-inset-right, 0px));
+        bottom: max(10px, env(safe-area-inset-bottom, 0px));
+        z-index: 1025;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 14px;
+        border-radius: 14px;
+        background: var(--bg-glass-strong);
+        backdrop-filter: blur(18px) saturate(160%);
+        -webkit-backdrop-filter: blur(18px) saturate(160%);
+        border: 1px solid var(--border-strong);
+        box-shadow: var(--shadow-hud);
+        color: var(--text-primary);
+        text-align: left;
+    }
+
+    body:not(.drawer-collapsed) .mobile-peek-bar {
+        display: none;
+    }
+
+    .mobile-peek-grip {
+        position: absolute;
+        top: 5px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 34px;
+        height: 3.5px;
+        border-radius: 999px;
+        background: rgba(148, 163, 184, 0.45);
+    }
+
+    .mobile-peek-main {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+        flex: 1 1 auto;
+        padding-top: 2px;
+    }
+
+    .mobile-peek-main strong {
+        font-size: 13px;
+        font-weight: 700;
+        color: #f8fafc;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .mobile-peek-main span {
+        font-size: 11px;
+        color: var(--text-secondary);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .mobile-peek-cta {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+        padding: 6px 10px;
+        border-radius: 999px;
+        background: rgba(56, 189, 248, 0.16);
+        border: 1px solid rgba(56, 189, 248, 0.4);
+        color: var(--accent-cyan);
+        font-size: 11.5px;
+        font-weight: 600;
+    }
+
+    /* Intelligence Drawer -> Bottom Sheet on Mobile & Tablet */
     .intel-drawer {
-        top: 124px;
-        width: min(420px, calc(100vw - 24px));
+        top: auto;
+        left: max(0px, env(safe-area-inset-left, 0px));
+        right: max(0px, env(safe-area-inset-right, 0px));
+        bottom: 0;
+        width: auto;
+        max-height: 76dvh;
+        border-radius: 18px 18px 0 0;
+        border-bottom: none;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        transform: translateY(0);
+    }
+
+    .intel-drawer.is-collapsed {
+        transform: translateY(calc(100% + 16px));
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    .mobile-sheet-header {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 8px 12px 6px;
+        border-bottom: 1px solid var(--border-subtle);
+        background: rgba(9, 13, 24, 0.85);
+        touch-action: none;
+        flex-shrink: 0;
+    }
+
+    .mobile-sheet-grip {
+        width: 40px;
+        height: 4px;
+        border-radius: 999px;
+        background: rgba(148, 163, 184, 0.45);
+        margin-bottom: 6px;
+    }
+
+    .mobile-sheet-title-row {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+    }
+
+    .mobile-sheet-title {
+        font-family: var(--font-display);
+        font-size: 13.5px;
+        font-weight: 700;
+        color: #f8fafc;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .mobile-sheet-close-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        border: 1px solid var(--border-subtle);
+        background: rgba(30, 41, 59, 0.72);
+        color: var(--text-primary);
+        flex-shrink: 0;
+    }
+
+    .drawer-tabs {
+        padding: 5px;
+        gap: 3px;
+    }
+
+    .drawer-tab {
+        font-size: 9.5px;
+        padding: 6px 4px;
+    }
+
+    .drawer-body {
+        padding: 10px 12px;
+        scroll-padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+    }
+
+    #methodology-dialog {
+        width: calc(100vw - 16px);
+        max-width: none;
+        max-height: 90dvh;
+        margin: auto;
+        border-radius: 14px;
+    }
+}
+
+@media (max-width: 480px) {
+    .kpi-grid,
+    .sat-telemetry-grid,
+    .wb-grid,
+    .loocv-grid,
+    .t2-pump-kpis,
+    .econ-kpis {
+        min-width: 0;
+        gap: 8px;
+    }
+
+    .kpi-card,
+    .mini-stat,
+    .section-card {
+        min-width: 0;
+    }
+
+    .t2-ves-controls,
+    .t2-upload-actions {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .t2-ves-select,
+    .t2-file-input {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+}
+
+@media (pointer: coarse) {
+    #cursor-telemetry {
+        display: none;
+    }
+
+    .cmd-btn,
+    .hud-toggle-btn,
+    .mode-btn,
+    .drawer-tab,
+    .mobile-sheet-close-btn,
+    .dialog-close-btn {
+        min-height: 44px;
+        min-width: 44px;
+    }
+
+    .leaflet-control-zoom a {
+        min-height: 44px !important;
+        min-width: 44px !important;
+        display: flex !important;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .pill-btn,
+    .layer-chip {
+        min-height: 38px;
+        padding: 6px 10px;
+    }
+
+    /* Prevent iOS Safari auto-zoom on focus for form controls */
+    .search-input,
+    .region-jump-select,
+    .bh-select,
+    input[type="text"],
+    input[type="number"],
+    input[type="search"],
+    select {
+        font-size: 16px;
     }
 }
