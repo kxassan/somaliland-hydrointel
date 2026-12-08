@@ -505,55 +505,6 @@ button {
     max-width: calc(100vw - var(--drawer-width) - 40px);
 }
 
-.hud-toggle-row {
-    display: flex;
-    align-items: center;
-    pointer-events: none;
-}
-
-.hud-toggle-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 6px 11px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--text-primary);
-    cursor: pointer;
-    width: fit-content;
-    transition: border-color 0.14s ease, background 0.14s ease;
-}
-
-.hud-toggle-btn:hover {
-    border-color: rgba(56, 189, 248, 0.5);
-}
-
-.hud-toggle-btn[aria-expanded="true"] {
-    border-color: rgba(56, 189, 248, 0.45);
-}
-
-.hud-toggle-chevron {
-    font-size: 10px;
-    color: var(--text-muted);
-    transition: transform 0.16s ease;
-}
-
-.hud-toggle-btn[aria-expanded="true"] .hud-toggle-chevron {
-    transform: rotate(180deg);
-}
-
-.hud-controls-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    pointer-events: none;
-    max-width: 100%;
-}
-
-.hud-controls-panel[hidden] {
-    display: none;
-}
-
 .hud-bottom-left {
     position: absolute;
     bottom: 14px;
@@ -916,12 +867,50 @@ button {
 
 .drawer-tabs {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 2px;
     padding: 6px;
     background: rgba(9, 13, 24, 0.72);
     border-bottom: 1px solid var(--border-subtle);
     flex-shrink: 0;
+}
+
+/* Controls Tab Cards inside #intel-drawer */
+#panel-controls .controls-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+#panel-controls .pill-group,
+#panel-controls .chip-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+#panel-controls .region-jump-wrap {
+    width: 100%;
+    padding-left: 0;
+    border-left: none;
+    margin-top: 2px;
+}
+
+#panel-controls .region-jump-select {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+#panel-controls .opacity-control {
+    width: 100%;
+    padding-left: 0;
+    border-left: none;
+    margin-top: 2px;
+}
+
+#panel-controls .opacity-slider {
+    flex: 1 1 auto;
+    width: auto;
 }
 
 .drawer-tab {
@@ -3015,14 +3004,6 @@ body.drawer-collapsed .leaflet-bottom.leaflet-right {
         max-width: calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
     }
 
-    .hud-controls-panel {
-        max-height: calc(100dvh - var(--cmd-actual-h, 138px) - 140px);
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        padding-right: 2px;
-        pointer-events: auto;
-    }
-
     .basemap-card,
     .layers-card,
     .sat-submode-card {
@@ -3259,6 +3240,24 @@ body.drawer-collapsed .leaflet-bottom.leaflet-right {
     .actions-cluster .cmd-btn {
         padding: 0 8px;
     }
+
+    .drawer-tabs {
+        display: flex;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        gap: 4px;
+    }
+
+    .drawer-tabs::-webkit-scrollbar {
+        display: none;
+    }
+
+    .drawer-tab {
+        flex: 0 0 auto;
+        min-width: 58px;
+        padding: 6px 8px;
+    }
 }
 
 @media (max-width: 480px) {
@@ -3297,7 +3296,6 @@ body.drawer-collapsed .leaflet-bottom.leaflet-right {
     }
 
     .cmd-btn,
-    .hud-toggle-btn,
     .mobile-sheet-close-btn,
     .dialog-close-btn {
         min-height: 44px;

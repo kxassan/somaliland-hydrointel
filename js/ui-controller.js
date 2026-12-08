@@ -12,7 +12,7 @@ import {
   parseVesCSV,
   interpretVesCurve,
   simulatePumpingTest,
-} from './tier2-engine.js?v=20261208m2';
+} from './tier2-engine.js?v=20261208m3';
 
 const PRESET_TRANSECTS = {
   berbera_hawd: {
@@ -320,9 +320,6 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     mobileSheetHeader: document.getElementById('mobile-sheet-header'),
     mobileSheetTitle: document.getElementById('mobile-sheet-title'),
     btnMobileDrawerClose: document.getElementById('btn-mobile-drawer-close'),
-    btnToggleHud: document.getElementById('btn-toggle-hud'),
-    hudToggleLabel: document.getElementById('hud-toggle-label'),
-    hudControlsPanel: document.getElementById('hud-controls-panel'),
     tabButtons: [...document.querySelectorAll('.drawer-tab')],
     tabPanels: [...document.querySelectorAll('.tab-panel')],
 
@@ -744,10 +741,6 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
       btn.setAttribute('aria-pressed', String(isMatch));
     }
 
-    if (dom.satSubmodeCard) {
-      dom.satSubmodeCard.hidden = !isSatMode;
-    }
-
     for (const btn of dom.submodeButtons) {
       const isMatch = btn.dataset.mode === valid;
       btn.classList.toggle('is-active', isMatch);
@@ -769,38 +762,14 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
   function setDrawerOpen(open) {
     if (!dom.drawer) return;
     const isOpen = Boolean(open);
-    if (isOpen && window.matchMedia('(max-width: 900px)').matches) {
-      setHudControlsOpen(false, { persist: false });
-    }
     dom.drawer.classList.toggle('is-collapsed', !isOpen);
     dom.body.classList.toggle('drawer-collapsed', !isOpen);
     dom.btnToggleDrawer?.setAttribute('aria-expanded', String(isOpen));
     dom.mobilePeekBar?.setAttribute('aria-expanded', String(isOpen));
   }
 
-  function setHudControlsOpen(open, { persist = true } = {}) {
-    if (!dom.hudControlsPanel || !dom.btnToggleHud) return;
-    const isOpen = Boolean(open);
-    if (!isOpen && dom.hudControlsPanel.contains(document.activeElement)) {
-      dom.btnToggleHud.focus();
-    }
-    dom.hudControlsPanel.hidden = !isOpen;
-    dom.hudControlsPanel.inert = !isOpen;
-    dom.btnToggleHud.setAttribute('aria-expanded', String(isOpen));
-    if (dom.hudToggleLabel) {
-      dom.hudToggleLabel.textContent = isOpen ? 'Hide Controls' : 'Map Controls';
-    }
-    if (persist) {
-      try {
-        localStorage.setItem('hydrointel_hud_open', String(isOpen));
-      } catch {
-        // Ignore storage quota or private browsing errors
-      }
-    }
-  }
-
   function setActiveTab(tab) {
-    const target = ['dossier', 'transect', 'economics', 'boreholes', 'satellite', 'tier2'].includes(tab)
+    const target = ['dossier', 'transect', 'economics', 'boreholes', 'satellite', 'tier2', 'controls'].includes(tab)
       ? tab
       : 'dossier';
     activeTab = target;
@@ -2901,11 +2870,6 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     }
     window.addEventListener('resize', syncCommandBarHeight);
 
-    dom.btnToggleHud?.addEventListener('click', () => {
-      const isOpen = dom.btnToggleHud?.getAttribute('aria-expanded') === 'true';
-      setHudControlsOpen(!isOpen);
-    });
-
     for (const btn of dom.tabButtons) {
       btn.addEventListener('click', () => setActiveTab(btn.dataset.tab));
     }
@@ -3413,8 +3377,12 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
         !e.target.matches('input, textarea, select') &&
         !e.target.isContentEditable
       ) {
-        const isOpen = dom.btnToggleHud?.getAttribute('aria-expanded') === 'true';
-        setHudControlsOpen(!isOpen);
+        const isControlsOpen = activeTab === 'controls' && !dom.drawer?.classList.contains('is-collapsed');
+        if (isControlsOpen) {
+          setDrawerOpen(false);
+        } else {
+          setActiveTab('controls');
+        }
       } else if (e.key === 'Escape') {
         setExportMenuOpen(false);
         if (isDrawingTransect) {
@@ -3431,13 +3399,6 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
   if (isMobileViewport) {
     setDrawerOpen(false);
   }
-  let initialHudOpen = false;
-  try {
-    initialHudOpen = localStorage.getItem('hydrointel_hud_open') === 'true';
-  } catch {
-    initialHudOpen = false;
-  }
-  setHudControlsOpen(initialHudOpen, { persist: false });
   setModeUI('depth');
   renderBoreholeTable();
   renderSatellitePanel();

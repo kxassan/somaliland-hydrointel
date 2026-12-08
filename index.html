@@ -23,7 +23,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 
     <!-- App Stylesheet -->
-    <link rel="stylesheet" href="./css/app.css?v=20261208m2">
+    <link rel="stylesheet" href="./css/app.css?v=20261208m3">
 </head>
 <body>
     <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite">
@@ -144,121 +144,8 @@
             </div>
         </header>
 
-        <!-- Top-Left Map Controls HUD -->
-        <aside class="hud-top-left" aria-label="Map Layers and Basemap Controls">
-            <div class="hud-toggle-row">
-                <button id="btn-toggle-hud" type="button" class="hud-card hud-toggle-btn" aria-expanded="false" aria-controls="hud-controls-panel" title="Toggle Map &amp; Layer Controls (M)">
-                    <i class="fa-solid fa-sliders" aria-hidden="true"></i>
-                    <span id="hud-toggle-label">Map Controls</span>
-                    <i class="fa-solid fa-chevron-down hud-toggle-chevron" aria-hidden="true"></i>
-                </button>
-            </div>
-
-            <div id="hud-controls-panel" class="hud-controls-panel" hidden inert>
-            <div class="hud-card basemap-card">
-                <div class="hud-card-label">Basemap</div>
-                <div class="pill-group" role="group" aria-label="Basemap selection">
-                    <button type="button" class="pill-btn is-active" data-basemap="googleHybrid" aria-pressed="true">Google Hybrid</button>
-                    <button type="button" class="pill-btn" data-basemap="googleSat" aria-pressed="false">Satellite</button>
-                    <button type="button" class="pill-btn" data-basemap="googleTerrain" aria-pressed="false">Terrain</button>
-                    <button type="button" class="pill-btn" data-basemap="esri" aria-pressed="false">Esri</button>
-                    <button type="button" class="pill-btn" data-basemap="dark" aria-pressed="false">Dark</button>
-                </div>
-                <div class="region-jump-wrap">
-                    <label for="region-jump" class="hud-card-label region-jump-label">Region</label>
-                    <select id="region-jump" class="region-jump-select" aria-label="Quick jump to Somaliland or Puntland region">
-                        <option value="all">All Somaliland &amp; Puntland</option>
-                        <optgroup label="Somaliland">
-                            <option value="hargeisa">Hargeisa · Maroodi Jeex</option>
-                            <option value="borama">Borama · Awdal</option>
-                            <option value="berbera">Berbera · Sahil</option>
-                            <option value="burao">Burao · Togdheer</option>
-                            <option value="erigavo">Erigavo · Sanaag</option>
-                            <option value="lasanod">Las Anod · Sool</option>
-                        </optgroup>
-                        <optgroup label="Puntland">
-                            <option value="garowe">Garowe · Nugaal</option>
-                            <option value="bosaso">Bosaso · Bari</option>
-                            <option value="qardho">Qardho · Bari</option>
-                            <option value="galkayo">Galkayo · Mudug</option>
-                            <option value="eyl">Eyl · Nugaal Coast</option>
-                            <option value="iskushuban">Iskushuban · Dharoor</option>
-                        </optgroup>
-                    </select>
-                </div>
-            </div>
-
-            <div class="hud-card layers-card">
-                <div class="layers-row">
-                    <div class="chip-group" role="group" aria-label="Vector overlay toggles">
-                        <button type="button" class="layer-chip is-active" data-layer="borders" aria-pressed="true">
-                            <span class="chip-dot chip-dot-border"></span>
-                            <span>Borders</span>
-                        </button>
-                        <button type="button" class="layer-chip is-active" data-layer="contours" aria-pressed="true">
-                            <span class="chip-dot chip-dot-contour"></span>
-                            <span>Contours</span>
-                        </button>
-                        <button type="button" class="layer-chip is-active" data-layer="wadis" aria-pressed="true">
-                            <span class="chip-dot chip-dot-wadi"></span>
-                            <span>Wadis</span>
-                        </button>
-                        <button type="button" class="layer-chip is-active" data-layer="boreholes" aria-pressed="true">
-                            <span class="chip-dot chip-dot-bh"></span>
-                            <span>Boreholes</span>
-                        </button>
-                        <button type="button" class="layer-chip is-active" data-layer="faults" aria-pressed="true">
-                            <span class="chip-dot chip-dot-fault"></span>
-                            <span>Faults</span>
-                        </button>
-                        <button type="button" class="layer-chip" data-layer="lineaments" aria-pressed="false">
-                            <span class="chip-dot chip-dot-lineament"></span>
-                            <span>Lineaments</span>
-                        </button>
-                        <button type="button" class="layer-chip is-active" data-layer="targets" aria-pressed="true">
-                            <span class="chip-dot chip-dot-target"></span>
-                            <span>Targets</span>
-                        </button>
-                        <button type="button" class="layer-chip is-active" data-layer="swims" aria-pressed="true">
-                            <span class="chip-dot chip-dot-swims"></span>
-                            <span>SWIMS (--)</span>
-                        </button>
-                        <button type="button" class="layer-chip is-active" data-layer="ves" aria-pressed="true">
-                            <span class="chip-dot chip-dot-ves"></span>
-                            <span>VES (--)</span>
-                        </button>
-                        <button type="button" class="layer-chip is-active" data-layer="planned_roads" aria-pressed="true" title="Toggle North Hargeisa planned &amp; proposed road corridors">
-                            <span class="chip-dot chip-dot-road"></span>
-                            <span>N. Roads (--)</span>
-                        </button>
-                    </div>
-
-                    <div class="opacity-control">
-                        <label for="opacity-slider" class="opacity-label">
-                            <span>Raster</span>
-                            <span id="opacity-value" class="mono-val">68%</span>
-                        </label>
-                        <input id="opacity-slider" type="range" min="0" max="100" value="68" class="opacity-slider" aria-label="Raster overlay opacity">
-                    </div>
-                </div>
-            </div>
-
-            <div id="sat-submode-card" class="hud-card sat-submode-card" hidden>
-                <div class="hud-card-label">WATEX™ &amp; Geo</div>
-                <div class="pill-group" role="group" aria-label="Satellite and geophysics sensor modes">
-                    <button type="button" class="pill-btn submode-btn is-active" data-mode="sat_targets" aria-pressed="true">WATEX Targets</button>
-                    <button type="button" class="pill-btn submode-btn" data-mode="sat_lband" aria-pressed="false">ALOS L-Band</button>
-                    <button type="button" class="pill-btn submode-btn" data-mode="sat_sar" aria-pressed="false">Sentinel-1 SAR</button>
-                    <button type="button" class="pill-btn submode-btn" data-mode="sat_moisture" aria-pressed="false">Dry Moisture</button>
-                    <button type="button" class="pill-btn submode-btn" data-mode="sat_thermal" aria-pressed="false">Thermal LST</button>
-                    <button type="button" class="pill-btn submode-btn" data-mode="gwpz" aria-pressed="false">GWPZ Index</button>
-                    <button type="button" class="pill-btn submode-btn" data-mode="recharge" aria-pressed="false">Recharge</button>
-                    <button type="button" class="pill-btn submode-btn" data-mode="mag_anomaly" aria-pressed="false">Aeromag (EMAG2)</button>
-                    <button type="button" class="pill-btn submode-btn" data-mode="basement_depth" aria-pressed="false">Basement Depth</button>
-                </div>
-            </div>
-            </div>
-
+        <!-- Top-Left Active Map Tool Banner -->
+        <aside class="hud-top-left" aria-label="Active Map Tools">
             <div id="transect-hint-banner" class="transect-banner" hidden>
                 <span class="pulse-dot" aria-hidden="true"></span>
                 <span>Click <strong>Point A</strong> then <strong>Point B</strong> on the map to slice cross-section</span>
@@ -337,6 +224,10 @@
                 <button type="button" class="drawer-tab" role="tab" id="tab-btn-tier2" data-tab="tier2" aria-selected="false" aria-controls="panel-tier2">
                     <i class="fa-solid fa-microscope" aria-hidden="true"></i>
                     <span>Field Lab</span>
+                </button>
+                <button type="button" class="drawer-tab" role="tab" id="tab-btn-controls" data-tab="controls" aria-selected="false" aria-controls="panel-controls">
+                    <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+                    <span>Controls</span>
                 </button>
             </div>
 
@@ -960,6 +851,117 @@
                         </div>
                     </div>
                 </section>
+
+                <!-- TAB 7: MODEL & MAP CONTROLS -->
+                <section id="panel-controls" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-controls" hidden>
+                    <div class="section-card controls-card">
+                        <div class="section-card-head">
+                            <h3><i class="fa-solid fa-map" aria-hidden="true"></i> Basemap &amp; Region</h3>
+                        </div>
+                        <div class="pill-group" role="group" aria-label="Basemap selection">
+                            <button type="button" class="pill-btn is-active" data-basemap="googleHybrid" aria-pressed="true">Google Hybrid</button>
+                            <button type="button" class="pill-btn" data-basemap="googleSat" aria-pressed="false">Satellite</button>
+                            <button type="button" class="pill-btn" data-basemap="googleTerrain" aria-pressed="false">Terrain</button>
+                            <button type="button" class="pill-btn" data-basemap="esri" aria-pressed="false">Esri</button>
+                            <button type="button" class="pill-btn" data-basemap="dark" aria-pressed="false">Dark</button>
+                        </div>
+                        <div class="region-jump-wrap">
+                            <label for="region-jump" class="hud-card-label region-jump-label">Region Jump</label>
+                            <select id="region-jump" class="region-jump-select" aria-label="Quick jump to Somaliland or Puntland region">
+                                <option value="all">All Somaliland &amp; Puntland</option>
+                                <optgroup label="Somaliland">
+                                    <option value="hargeisa">Hargeisa · Maroodi Jeex</option>
+                                    <option value="borama">Borama · Awdal</option>
+                                    <option value="berbera">Berbera · Sahil</option>
+                                    <option value="burao">Burao · Togdheer</option>
+                                    <option value="erigavo">Erigavo · Sanaag</option>
+                                    <option value="lasanod">Las Anod · Sool</option>
+                                </optgroup>
+                                <optgroup label="Puntland">
+                                    <option value="garowe">Garowe · Nugaal</option>
+                                    <option value="bosaso">Bosaso · Bari</option>
+                                    <option value="qardho">Qardho · Bari</option>
+                                    <option value="galkayo">Galkayo · Mudug</option>
+                                    <option value="eyl">Eyl · Nugaal Coast</option>
+                                    <option value="iskushuban">Iskushuban · Dharoor</option>
+                                </optgroup>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div id="sat-submode-card" class="section-card controls-card sat-submode-card">
+                        <div class="section-card-head">
+                            <h3><i class="fa-solid fa-satellite-dish" aria-hidden="true"></i> WATEX™ &amp; Geophysics Models</h3>
+                        </div>
+                        <div class="pill-group" role="group" aria-label="Satellite and geophysics sensor modes">
+                            <button type="button" class="pill-btn submode-btn is-active" data-mode="sat_targets" aria-pressed="true">WATEX Targets</button>
+                            <button type="button" class="pill-btn submode-btn" data-mode="sat_lband" aria-pressed="false">ALOS L-Band</button>
+                            <button type="button" class="pill-btn submode-btn" data-mode="sat_sar" aria-pressed="false">Sentinel-1 SAR</button>
+                            <button type="button" class="pill-btn submode-btn" data-mode="sat_moisture" aria-pressed="false">Dry Moisture</button>
+                            <button type="button" class="pill-btn submode-btn" data-mode="sat_thermal" aria-pressed="false">Thermal LST</button>
+                            <button type="button" class="pill-btn submode-btn" data-mode="gwpz" aria-pressed="false">GWPZ Index</button>
+                            <button type="button" class="pill-btn submode-btn" data-mode="recharge" aria-pressed="false">Recharge</button>
+                            <button type="button" class="pill-btn submode-btn" data-mode="mag_anomaly" aria-pressed="false">Aeromag (EMAG2)</button>
+                            <button type="button" class="pill-btn submode-btn" data-mode="basement_depth" aria-pressed="false">Basement Depth</button>
+                        </div>
+                    </div>
+
+                    <div class="section-card controls-card">
+                        <div class="section-card-head">
+                            <h3><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Vector Overlays &amp; Opacity</h3>
+                        </div>
+                        <div class="chip-group" role="group" aria-label="Vector overlay toggles">
+                            <button type="button" class="layer-chip is-active" data-layer="borders" aria-pressed="true">
+                                <span class="chip-dot chip-dot-border"></span>
+                                <span>Borders</span>
+                            </button>
+                            <button type="button" class="layer-chip is-active" data-layer="contours" aria-pressed="true">
+                                <span class="chip-dot chip-dot-contour"></span>
+                                <span>Contours</span>
+                            </button>
+                            <button type="button" class="layer-chip is-active" data-layer="wadis" aria-pressed="true">
+                                <span class="chip-dot chip-dot-wadi"></span>
+                                <span>Wadis</span>
+                            </button>
+                            <button type="button" class="layer-chip is-active" data-layer="boreholes" aria-pressed="true">
+                                <span class="chip-dot chip-dot-bh"></span>
+                                <span>Boreholes</span>
+                            </button>
+                            <button type="button" class="layer-chip is-active" data-layer="faults" aria-pressed="true">
+                                <span class="chip-dot chip-dot-fault"></span>
+                                <span>Faults</span>
+                            </button>
+                            <button type="button" class="layer-chip" data-layer="lineaments" aria-pressed="false">
+                                <span class="chip-dot chip-dot-lineament"></span>
+                                <span>Lineaments</span>
+                            </button>
+                            <button type="button" class="layer-chip is-active" data-layer="targets" aria-pressed="true">
+                                <span class="chip-dot chip-dot-target"></span>
+                                <span>Targets</span>
+                            </button>
+                            <button type="button" class="layer-chip is-active" data-layer="swims" aria-pressed="true">
+                                <span class="chip-dot chip-dot-swims"></span>
+                                <span>SWIMS (--)</span>
+                            </button>
+                            <button type="button" class="layer-chip is-active" data-layer="ves" aria-pressed="true">
+                                <span class="chip-dot chip-dot-ves"></span>
+                                <span>VES (--)</span>
+                            </button>
+                            <button type="button" class="layer-chip is-active" data-layer="planned_roads" aria-pressed="true" title="Toggle North Hargeisa planned &amp; proposed road corridors">
+                                <span class="chip-dot chip-dot-road"></span>
+                                <span>N. Roads (--)</span>
+                            </button>
+                        </div>
+
+                        <div class="opacity-control">
+                            <label for="opacity-slider" class="opacity-label">
+                                <span>Raster Opacity</span>
+                                <span id="opacity-value" class="mono-val">68%</span>
+                            </label>
+                            <input id="opacity-slider" type="range" min="0" max="100" value="68" class="opacity-slider" aria-label="Raster overlay opacity">
+                        </div>
+                    </div>
+                </section>
             </div>
         </aside>
 
@@ -1175,6 +1177,6 @@
         </footer>
     </section>
 
-    <script type="module" src="./js/main.js?v=20261208m2"></script>
+    <script type="module" src="./js/main.js?v=20261208m3"></script>
 </body>
 </html>
