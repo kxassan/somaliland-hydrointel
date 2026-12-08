@@ -25,6 +25,15 @@ const BASEMAP_CONFIGS = {
   dark: {
     url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
     options: { subdomains: 'abcd', maxZoom: 20, attribution: '© OpenStreetMap © CARTO' }
+  },
+  elevation: {
+    url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+    options: {
+      subdomains: 'abc',
+      maxZoom: 18,
+      maxNativeZoom: 17,
+      attribution: 'Map data © OpenStreetMap contributors, SRTM | Style © OpenTopoMap (CC-BY-SA)'
+    }
   }
 };
 

@@ -5,7 +5,7 @@
  */
 
 import { createHydroMath } from './hydro-math.js?v=20261208m3';
-import { createMapEngine } from './map-engine.js?v=20261208m3';
+import { createMapEngine } from './map-engine.js?v=20261208m4';
 import { createUIController } from './ui-controller.js?v=20261208m3';
 
 const DEFAULT_SITE = { lat: 9.71, lng: 44.08 }; // Geed Deeble Wellfield (Hargeisa)
