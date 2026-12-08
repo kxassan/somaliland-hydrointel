@@ -83,6 +83,36 @@ export const SAMPLE_MOWRD_WELLS = [
     yield_m3_hr: 18.0,
     tds_mg_l: 2350,
   },
+  {
+    code: 'PSAWEN-BSO-07',
+    name: 'PSAWEN Bosaso Baalade Fan Test Well',
+    lat: 11.242,
+    lng: 49.188,
+    swl_m: 42.0,
+    depth_m: 165,
+    yield_m3_hr: 38.0,
+    tds_mg_l: 1420,
+  },
+  {
+    code: 'PSAWEN-GRW-08',
+    name: 'PSAWEN / NUWACO Garowe Auradu Test Well',
+    lat: 8.465,
+    lng: 48.545,
+    swl_m: 118.0,
+    depth_m: 260,
+    yield_m3_hr: 32.0,
+    tds_mg_l: 1480,
+  },
+  {
+    code: 'PSAWEN-GLK-09',
+    name: 'PSAWEN / GALWACO Galkayo Karkar Test Well',
+    lat: 6.785,
+    lng: 47.432,
+    swl_m: 148.0,
+    depth_m: 225,
+    yield_m3_hr: 22.0,
+    tds_mg_l: 1460,
+  },
 ];
 
 /**
@@ -239,9 +269,9 @@ export function parseBoreholeCSV(csvText) {
       errors.push(`Row ${rowNum}: Non-numeric lat/lng coordinates.`);
       continue;
     }
-    if (lat < 7.80 || lat > 11.80 || lng < 42.40 || lng > 49.30) {
+    if (lat < 4.10 || lat > 12.20 || lng < 42.40 || lng > 51.70) {
       errors.push(
-        `Row ${rowNum}: Coordinates (${lat.toFixed(4)}°N, ${lng.toFixed(4)}°E) are outside the Somaliland national domain (7.80–11.80°N, 42.40–49.30°E).`
+        `Row ${rowNum}: Coordinates (${lat.toFixed(4)}°N, ${lng.toFixed(4)}°E) are outside the Somaliland & Puntland domain (4.10–12.20°N, 42.40–51.70°E).`
       );
       continue;
     }
@@ -468,7 +498,7 @@ function computeRegressionMetrics(observed, predicted) {
 function normalizeCalibrationPoints(list, baseSampler, gridData, isCustom) {
   const out = [];
   if (!Array.isArray(list)) return out;
-  const b = gridData?.meta?.bounds || { south: 8.0, north: 11.55, west: 42.65, east: 49.0 };
+  const b = gridData?.meta?.bounds || { south: 4.25, north: 12.05, west: 42.65, east: 51.50 };
   const eps = 1e-5;
   for (const item of list) {
     const lat = Number(item?.lat);
@@ -531,7 +561,7 @@ export function runLiveKrigingCalibration(baseBoreholes, customRows, gridData, b
   const customPts = normalizeCalibrationPoints(customRows, baseSampler, gridData, true);
   const allPts = [...basePts, ...customPts];
 
-  const b = gridData?.meta?.bounds || { south: 8.0, north: 11.55, west: 42.65, east: 49.0 };
+  const b = gridData?.meta?.bounds || { south: 4.25, north: 12.05, west: 42.65, east: 51.50 };
   const midLat = (b.south + b.north) / 2;
   const domainWidthKm = haversineKm(midLat, b.west, midLat, b.east);
   const isNationalScale = domainWidthKm > 150;

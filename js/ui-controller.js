@@ -43,6 +43,20 @@ const PRESET_TRANSECTS = {
     latB: 9.15,
     lngB: 48.42,
   },
+  bosaso_qardho_garowe: {
+    label: 'Bosaso → Al Miskat → Qardho → Garowe',
+    latA: 11.2842,
+    lngA: 49.1816,
+    latB: 8.4060,
+    lngB: 48.4850,
+  },
+  galkayo_garowe_eyl: {
+    label: 'Galkayo → Burtinle → Garowe → Eyl',
+    latA: 6.7697,
+    lngA: 47.4308,
+    latB: 7.9803,
+    lngB: 49.8164,
+  },
 };
 
 const REGION_JUMPS = {
@@ -52,6 +66,12 @@ const REGION_JUMPS = {
   burao: { label: 'Burao · Togdheer', lat: 9.5221, lng: 45.5336, zoom: 10 },
   erigavo: { label: 'Erigavo · Sanaag', lat: 10.6162, lng: 47.3679, zoom: 10 },
   lasanod: { label: 'Las Anod · Sool', lat: 8.4774, lng: 47.3597, zoom: 10 },
+  garowe: { label: 'Garowe · Nugaal', lat: 8.4060, lng: 48.4850, zoom: 10 },
+  bosaso: { label: 'Bosaso · Bari', lat: 11.2842, lng: 49.1816, zoom: 10 },
+  qardho: { label: 'Qardho · Bari', lat: 9.5050, lng: 49.0880, zoom: 10 },
+  galkayo: { label: 'Galkayo · Mudug', lat: 6.7697, lng: 47.4308, zoom: 10 },
+  eyl: { label: 'Eyl · Nugaal Coast', lat: 7.9803, lng: 49.8164, zoom: 10 },
+  iskushuban: { label: 'Iskushuban · Dharoor', lat: 10.2833, lng: 50.2333, zoom: 10 },
 };
 
 function clamp(val, min, max) {
@@ -537,7 +557,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
   }
 
   function resolvePlaceName(lat, lng) {
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return 'Somaliland National Grid';
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return 'Somaliland & Puntland Grid';
     let bestPlace = null;
     let bestDist = Infinity;
     for (const p of places) {
@@ -549,7 +569,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     }
     if (bestPlace && bestDist <= 6.0) return bestPlace.name;
     if (bestPlace && bestDist <= 22.0) return `Near ${bestPlace.name}`;
-    return 'Somaliland Interior Basin';
+    return 'Somaliland & Puntland Basin';
   }
 
   // =========================================================================
@@ -1011,7 +1031,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     currentSite = site;
 
     if (!site.inBounds) {
-      const reason = site.outsideReason || 'Outside Somaliland Territory';
+      const reason = site.outsideReason || 'Outside Somaliland & Puntland Territory';
       if (dom.dossierLocation) dom.dossierLocation.textContent = reason;
       if (dom.dossierFeasibility) {
         dom.dossierFeasibility.textContent = 'Out of Bounds';
@@ -1021,7 +1041,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
       if (dom.dossierElev) dom.dossierElev.textContent = 'Elev: -- m';
       if (dom.dossierGwpz) dom.dossierGwpz.textContent = 'GWPZ: --/100';
       showToast(
-        site.outsideReason || 'Point is outside Somaliland territory (8.00°N–11.55°N, 42.65°E–49.00°E)',
+        site.outsideReason || 'Point is outside Somaliland & Puntland domain (4.25°N–12.05°N, 42.65°E–51.50°E)',
         'fa-triangle-exclamation'
       );
       return;
@@ -2454,7 +2474,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
       if (dom.krigingAfterTds) dom.krigingAfterTds.textContent = 'Baseline';
       if (dom.krigingWellsActive) dom.krigingWellsActive.textContent = `${boreholes.length} base`;
       if (dom.liveKrigingStatus) {
-        dom.liveKrigingStatus.textContent = 'Baseline Ordinary Kriging active · Upload CSV or load 6 MoWRD field wells to recalibrate.';
+        dom.liveKrigingStatus.textContent = 'Baseline Ordinary Kriging active · Upload CSV or load 9 MoWRD / PSAWEN field wells to recalibrate.';
       }
     }
   }
@@ -2637,7 +2657,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
         title: `Jump to ${coordMatch.lat.toFixed(4)}°N, ${coordMatch.lng.toFixed(4)}°E`,
         sub: hydroMath?.inBounds(coordMatch.lat, coordMatch.lng)
           ? 'Inside Somaliland national grid'
-          : 'Outside Somaliland territory or coastal waters',
+          : 'Outside Somaliland & Puntland territory or coastal waters',
         tag: 'COORD',
         lat: coordMatch.lat,
         lng: coordMatch.lng,

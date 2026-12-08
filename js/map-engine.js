@@ -603,11 +603,11 @@ export function createMapEngine(containerId, gridData, vectorsData, hydroMath, c
     throw new Error(`Map container "${containerId}" not found.`);
   }
 
-  // Initialize Leaflet Map framed cleanly across All of Somaliland to the left of the 440px Intelligence Drawer
+  // Initialize Leaflet Map framed cleanly across Somaliland & Puntland to the left of the 440px Intelligence Drawer
   const map = L.map(mapEl, {
-    center: [9.775, 45.825],
-    zoom: 7,
-    minZoom: 6,
+    center: [8.15, 47.08],
+    zoom: 6,
+    minZoom: 5,
     maxZoom: 18,
     zoomControl: false,
     preferCanvas: false
@@ -674,28 +674,28 @@ export function createMapEngine(containerId, gridData, vectorsData, hydroMath, c
 
   // 2. High-DPI Raster Overlays (mounted in Leaflet's default overlayPane)
   const metaBounds = gridData?.meta?.bounds || {
-    south: 8.00,
-    north: 11.55,
+    south: 4.25,
+    north: 12.05,
     west: 42.65,
-    east: 49.00
+    east: 51.50
   };
   const imageBounds = L.latLngBounds(
     [metaBounds.south, metaBounds.west],
     [metaBounds.north, metaBounds.east]
   );
 
-  // Frame initial national Somaliland domain with drawer-aware padding on desktop
+  // Frame initial Somaliland & Puntland domain with drawer-aware padding on desktop
   if (mapEl.clientWidth >= 960) {
     map.fitBounds(imageBounds, {
       paddingTopLeft: [24, 76],
       paddingBottomRight: [450, 20],
-      maxZoom: 7,
+      maxZoom: 6,
       animate: false
     });
   } else {
     map.fitBounds(imageBounds, {
       padding: [24, 24],
-      maxZoom: 7,
+      maxZoom: 6,
       animate: false
     });
   }

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="dark">
     <link rel="icon" href="data:,">
-    <title>Somaliland HydroIntel Pro — National Subsurface &amp; Aquifer Intelligence</title>
+    <title>Somaliland &amp; Puntland HydroIntel Pro — Subsurface &amp; Aquifer Intelligence</title>
 
     <!-- Google Fonts: Inter, Outfit, JetBrains Mono -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -29,14 +29,14 @@
     <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite">
         <div class="loading-card">
             <div class="loading-spinner" aria-hidden="true"></div>
-            <div class="loading-title">Somaliland HydroIntel Pro</div>
-            <div class="loading-sub">Loading national COP-30 terrain &amp; Tier-1 SWALIM aquifer grid...</div>
+            <div class="loading-title">Somaliland &amp; Puntland HydroIntel Pro</div>
+            <div class="loading-sub">Loading COP-30 terrain &amp; Tier-1 SWALIM / PSAWEN aquifer grid...</div>
         </div>
     </div>
 
     <div id="app-shell" class="app-shell">
         <!-- Full-bleed Map Canvas -->
-        <main id="map" class="map-canvas" aria-label="Somaliland National Subsurface GIS Map"></main>
+        <main id="map" class="map-canvas" aria-label="Somaliland and Puntland Subsurface GIS Map"></main>
 
         <!-- Top Floating Glassmorphic Command Bar -->
         <header class="command-bar" role="banner">
@@ -50,10 +50,10 @@
                 </div>
                 <div class="brand-copy">
                     <div class="brand-title-row">
-                        <span class="brand-title">Somaliland HydroIntel</span>
+                        <span class="brand-title">Somaliland &amp; Puntland HydroIntel</span>
                         <span class="brand-pro-badge">PRO</span>
                     </div>
-                    <p class="brand-subtitle">National Subsurface &amp; Aquifer Intelligence</p>
+                    <p class="brand-subtitle">Regional Subsurface &amp; Aquifer Intelligence</p>
                 </div>
             </div>
 
@@ -166,14 +166,24 @@
                 </div>
                 <div class="region-jump-wrap">
                     <label for="region-jump" class="hud-card-label region-jump-label">Region</label>
-                    <select id="region-jump" class="region-jump-select" aria-label="Quick jump to Somaliland region">
-                        <option value="all">All Somaliland</option>
-                        <option value="hargeisa">Hargeisa · Maroodi Jeex</option>
-                        <option value="borama">Borama · Awdal</option>
-                        <option value="berbera">Berbera · Sahil</option>
-                        <option value="burao">Burao · Togdheer</option>
-                        <option value="erigavo">Erigavo · Sanaag</option>
-                        <option value="lasanod">Las Anod · Sool</option>
+                    <select id="region-jump" class="region-jump-select" aria-label="Quick jump to Somaliland or Puntland region">
+                        <option value="all">All Somaliland &amp; Puntland</option>
+                        <optgroup label="Somaliland">
+                            <option value="hargeisa">Hargeisa · Maroodi Jeex</option>
+                            <option value="borama">Borama · Awdal</option>
+                            <option value="berbera">Berbera · Sahil</option>
+                            <option value="burao">Burao · Togdheer</option>
+                            <option value="erigavo">Erigavo · Sanaag</option>
+                            <option value="lasanod">Las Anod · Sool</option>
+                        </optgroup>
+                        <optgroup label="Puntland">
+                            <option value="garowe">Garowe · Nugaal</option>
+                            <option value="bosaso">Bosaso · Bari</option>
+                            <option value="qardho">Qardho · Bari</option>
+                            <option value="galkayo">Galkayo · Mudug</option>
+                            <option value="eyl">Eyl · Nugaal Coast</option>
+                            <option value="iskushuban">Iskushuban · Dharoor</option>
+                        </optgroup>
                     </select>
                 </div>
             </div>
@@ -515,6 +525,14 @@
                                 <span>Burao → Las Anod → Taleex</span>
                                 <span class="preset-tag">Nugaal &amp; Sool</span>
                             </button>
+                            <button type="button" class="preset-btn" data-preset="bosaso_qardho_garowe">
+                                <span>Bosaso → Al Miskat → Qardho → Garowe</span>
+                                <span class="preset-tag">Bari &amp; Nugaal</span>
+                            </button>
+                            <button type="button" class="preset-btn" data-preset="galkayo_garowe_eyl">
+                                <span>Galkayo → Burtinle → Garowe → Eyl</span>
+                                <span class="preset-tag">Mudug → Indian Ocean</span>
+                            </button>
                         </div>
                     </div>
 
@@ -698,7 +716,7 @@
                     <!-- Accessible Scrollable & Container-Responsive Table -->
                     <div tabindex="0" role="region" aria-labelledby="bh-table-caption" class="table-wrapper">
                         <table class="bh-table" id="bh-table">
-                            <caption id="bh-table-caption" class="bh-table-caption">SWALIM / MoWRD Calibrated Reference Boreholes (Somaliland)</caption>
+                            <caption id="bh-table-caption" class="bh-table-caption">SWALIM / MoWRD / PSAWEN Calibrated Reference Boreholes (Somaliland &amp; Puntland)</caption>
                             <thead>
                                 <tr>
                                     <th scope="col"><button type="button" class="th-sort-btn" data-sort="code">Code</button></th>
@@ -730,14 +748,14 @@
                             <span class="prov-pill"><i class="fa-solid fa-wave-square" aria-hidden="true"></i> Sentinel-1A SAR</span>
                             <span class="prov-pill"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> ESA WorldCover 10m</span>
                             <span class="prov-pill"><i class="fa-solid fa-seedling" aria-hidden="true"></i> ISRIC SoilGrids</span>
-                            <span class="prov-pill"><i class="fa-solid fa-database" aria-hidden="true"></i> 1,000+ SWIMS Wells</span>
+                            <span class="prov-pill"><i class="fa-solid fa-database" aria-hidden="true"></i> 2,149 SWIMS Wells</span>
                         </div>
                     </div>
 
                     <div class="section-card loocv-card">
                         <div class="section-card-head">
                             <h3><i class="fa-solid fa-bullseye" aria-hidden="true"></i> Model Accuracy (LOOCV Kriging)</h3>
-                            <span id="loocv-method-badge" class="lith-code-pill">LOOCV n=54</span>
+                            <span id="loocv-method-badge" class="lith-code-pill">LOOCV n=68</span>
                         </div>
                         <div class="loocv-grid">
                             <div class="mini-stat"><span>SWL RMSE &amp; R²</span><strong id="loocv-swl" class="mono-val">--</strong></div>
@@ -746,7 +764,7 @@
                             <div class="mini-stat"><span>TDS RMSE</span><strong id="loocv-tds" class="mono-val">--</strong></div>
                         </div>
                         <div id="loocv-footer" class="loocv-footer mono-val">
-                            36,864 cells · 54 calibrated + 1,000+ SWIMS wells
+                            53,568 cells · 68 calibrated + 2,149 SWIMS wells
                         </div>
                     </div>
 
@@ -786,7 +804,7 @@
                     <div class="section-card">
                         <div class="section-card-head">
                             <h3><i class="fa-solid fa-bullseye" aria-hidden="true"></i> Top Undrilled Targets</h3>
-                            <span id="sat-targets-count" class="mono-pill">12 Ranked</span>
+                            <span id="sat-targets-count" class="mono-pill">18 Ranked</span>
                         </div>
                         <div id="sat-targets-list" class="sat-targets-list">
                             <!-- Populated by ui-controller.js -->
@@ -808,7 +826,7 @@
                                 <strong id="sat-gosl-summary" class="mono-val">--</strong>
                             </div>
                         </div>
-                        <div class="sat-faults-title">Somaliland Rift Fault Systems (Click to inspect)</div>
+                        <div class="sat-faults-title">Somaliland &amp; Puntland Rift Fault Systems (Click to inspect)</div>
                         <div id="sat-faults-list" class="sat-faults-list">
                             <!-- Populated by ui-controller.js -->
                         </div>
@@ -856,13 +874,13 @@
                     <div class="section-card t2-kriging-card">
                         <div class="section-card-head">
                             <h3><i class="fa-solid fa-sliders" aria-hidden="true"></i> Field Borehole Upload &amp; Live Kriging</h3>
-                            <span id="kriging-wells-active" class="lith-code-pill">54 base</span>
+                            <span id="kriging-wells-active" class="lith-code-pill">68 base</span>
                         </div>
                         <div class="t2-upload-actions">
                             <input id="bh-csv-input" type="file" accept=".csv,text/csv" class="t2-file-input" aria-label="Upload proprietary borehole CSV">
                             <button type="button" id="btn-load-mowrd" class="mini-action-btn t2-btn-primary">
                                 <i class="fa-solid fa-flask" aria-hidden="true"></i>
-                                <span>Load 6 MoWRD Field Wells</span>
+                                <span>Load 9 MoWRD / PSAWEN Wells</span>
                             </button>
                             <button type="button" id="btn-reset-mowrd" class="mini-action-btn t2-btn-muted">
                                 <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
@@ -870,7 +888,7 @@
                             </button>
                         </div>
                         <div id="live-kriging-status" class="t2-summary-strip mono-val">
-                            Baseline Ordinary Kriging active · Upload CSV or load 6 MoWRD field wells to recalibrate.
+                            Baseline Ordinary Kriging active · Upload CSV or load 9 MoWRD / PSAWEN field wells to recalibrate.
                         </div>
                         <div class="t2-loocv-compare" id="live-kriging-card">
                             <div class="t2-loocv-row t2-loocv-head">
@@ -928,8 +946,8 @@
             <div class="dialog-shell">
                 <header class="dialog-header">
                     <div>
-                        <div class="eyebrow">NATIONAL HYDROGEOLOGICAL MODEL DOCUMENTATION</div>
-                        <h2 id="methodology-title">Somaliland National Aquifer Calibration &amp; Methodology</h2>
+                        <div class="eyebrow">REGIONAL HYDROGEOLOGICAL MODEL DOCUMENTATION</div>
+                        <h2 id="methodology-title">Somaliland &amp; Puntland Aquifer Calibration &amp; Methodology</h2>
                     </div>
                     <button type="button" id="btn-close-methodology" class="dialog-close-btn" aria-label="Close methodology dialog">
                         <i class="fa-solid fa-xmark"></i>
@@ -938,45 +956,45 @@
 
                 <div class="dialog-content">
                     <section class="method-section">
-                        <h3>1. National 30m Copernicus GLO-30 DEM &amp; Official Border Mask</h3>
-                        <p>Ground elevations across All of Somaliland (6 regions: Awdal, Maroodi Jeex, Sahil, Togdheer, Sanaag, and Sool; 176,000 km²; 8.00°N–11.55°N, 42.65°E–49.00°E; 144×256 national grid at ~2.7 km spacing) are mosaicked from Copernicus GLO-30 (30 m) Digital Elevation Model tiles from sea level along the Gulf of Aden coast to 2,460 m across the Golis Escarpment and Shimbiris peaks. Cells are masked to geoBoundaries ADM1 national borders and land elevation (&gt;0.5 m) to exclude coastal waters, with Horn 3×3 slope, Priority-Flood pit-filled D8 flow accumulation, national wadi networks, and Topographic Wetness Index (TWI).</p>
+                        <h3>1. 30m Copernicus GLO-30 DEM &amp; Official 8-Region Border Mask</h3>
+                        <p>Ground elevations across Somaliland &amp; Puntland (8 ADM1 regions: Awdal, Maroodi Jeex, Sahil, Togdheer, Sanaag, Sool, Bari, Nugaal, and Mudug; ~324,845 km²; 4.25°N–12.05°N, 42.65°E–51.50°E; 216×248 grid at ~4.0 km spacing) are mosaicked from Copernicus GLO-30 (30 m) Digital Elevation Model tiles from sea level along the Gulf of Aden and Indian Ocean coasts to the Golis and Al Miskat Escarpment highlands. Cells are masked to geoBoundaries ADM1 regional borders and land elevation (&gt;0.5 m) to exclude coastal waters, with Horn 3×3 slope, Priority-Flood pit-filled D8 flow accumulation, regional wadi networks (Tog Hargeysa, Togdheer, Nugaal, Dharoor), and Topographic Wetness Index (TWI).</p>
                     </section>
 
                     <section class="method-section">
-                        <h3>2. 54-Well Calibration, 1,000+ SWIMS &amp; Residual Ordinary Kriging (LOOCV)</h3>
-                        <p>Subsurface static water level (SWL), recommended drilling depth, sustainable yield, and salinity (TDS/EC) combine a hydrogeological physical trend with Residual Ordinary Kriging calibrated against 54 national reference boreholes across all 6 regions (FAO SWALIM, BGS, MoWRD, Hargeisa Water Agency, SDF, UNICEF, and World Bank GoSL SESRP logs, spanning Erigavo karst springs/boreholes, Hawd/Nugaal deep wells, and Taleex gypsum wells), cross-referenced with 1,000+ live FAO SWALIM SWIMS GPS water points across 8 national lithologies:</p>
+                        <h3>2. 68-Well Calibration, 2,149 SWIMS &amp; Residual Ordinary Kriging (LOOCV)</h3>
+                        <p>Subsurface static water level (SWL), recommended drilling depth, sustainable yield, and salinity (TDS/EC) combine a hydrogeological physical trend with Residual Ordinary Kriging calibrated against 68 reference boreholes across Somaliland and Puntland (FAO SWALIM, PSAWEN, BGS, MoWRD, HWA, NUWACO, GALWACO, SDF, UNICEF, and World Bank GoSL SESRP logs, spanning Erigavo/Al Miskat karst, Dharoor Rift Valley, Hawd/Karkaar/Mudug deep plateaus, and Taleex gypsum wells), cross-referenced with 2,149 live FAO SWALIM SWIMS GPS water points across 8 lithologies:</p>
                         <ul class="method-list">
-                            <li><strong>ALLUV</strong> — Quaternary Wadi Alluvium (Sy 0.18 · Shallow SWL 8–30 m along Tog Hargeysa, Togdheer, Durdur &amp; Nugaal wadis)</li>
-                            <li><strong>GD_BASIN</strong> — Geed Deeble / Laasdhure Alluvial-Sandstone Basin (Sy 0.14 · High-yield 45–75 m³/hr)</li>
-                            <li><strong>AURADU</strong> — Karstified Auradu Limestone &amp; Erigavo Karst (Sy 0.08 · Erigavo, Dara Salam &amp; Sheikh 25–110 m³/hr)</li>
-                            <li><strong>TALEEX</strong> — Taleex Evaporite &amp; Anhydrite-Gypsum Sequence (Sy 0.045 · Sool &amp; Nugaal plateau · High TDS 2,200–3,800 mg/L)</li>
-                            <li><strong>KARKAR</strong> — Karkar / Hawd Deep Limestone-Sandstone Plateau (Sy 0.055 · Deep SWL 160–320 m across southern Hawd &amp; Nugaal basins)</li>
-                            <li><strong>GUBAN</strong> — Guban Coastal Plain &amp; Raised Marine Sands (Sy 0.07 · Zeila–Berbera–Las Qoray littoral · Coastal salinity interface)</li>
+                            <li><strong>ALLUV</strong> — Quaternary Wadi Alluvium (Sy 0.18 · Shallow SWL 8–30 m along Tog Hargeysa, Togdheer, Durdur, Nugaal &amp; Eyl wadis)</li>
+                            <li><strong>GD_BASIN</strong> — Alluvial-Sandstone Rift Basins (Sy 0.14 · Geed Deeble, Dharoor Valley, Laasdhure &amp; Burao 30–75 m³/hr)</li>
+                            <li><strong>AURADU</strong> — Karstified Auradu Limestone (Sy 0.08 · Erigavo, Al Miskat, Carmo, Dara Salam &amp; Sheikh 25–110 m³/hr)</li>
+                            <li><strong>TALEEX</strong> — Taleex Evaporite &amp; Anhydrite-Gypsum Sequence (Sy 0.045 · Sool, Taleex, Garowe &amp; Nugaal · High TDS 2,100–3,800 mg/L)</li>
+                            <li><strong>KARKAR</strong> — Karkar / Hawd–Mudug Deep Plateau Limestone (Sy 0.055 · Deep SWL 130–310 m across Hawd, Qardho, Burtinle &amp; Galkayo)</li>
+                            <li><strong>GUBAN</strong> — Guban &amp; Somali Coastal Plain (Sy 0.07 · Zeila–Berbera–Bosaso–Caluula–Hafun–Eyl littoral · Coastal salinity interface)</li>
                             <li><strong>VOLC_ART</strong> — Confined Volcanic-Capped Aquifer (Sy 0.11 · Xumbo Weyne &amp; Trap basalt margins 35–55 m³/hr)</li>
-                            <li><strong>BASEMENT</strong> — Precambrian Crystalline Basement Complex (Sy 0.012 · Golis Escarpment &amp; crystalline horsts &lt;4 m³/hr)</li>
+                            <li><strong>BASEMENT</strong> — Precambrian Crystalline Basement Complex (Sy 0.012 · Golis / Al Miskat Escarpment &amp; crystalline horsts &lt;4 m³/hr)</li>
                         </ul>
-                        <p class="method-subnote">Model accuracy is evaluated via true Leave-One-Out Cross-Validation (LOOCV, n=54), with Kriging standard error (±σ) driving calibrated ±1.28σ P10–P90 depth confidence bands.</p>
+                        <p class="method-subnote">Model accuracy is evaluated via true Leave-One-Out Cross-Validation (LOOCV, n=68), with Kriging standard error (±σ) driving calibrated ±1.28σ P10–P90 depth confidence bands.</p>
                     </section>
 
                     <section class="method-section">
                         <h3>3. Physical Water-Balance Recharge, SoilGrids &amp; Solar Pumping Economics</h3>
-                        <p>Physical net groundwater recharge (mm/yr and m³/yr per km²) is computed across Somaliland's climate zones (Guban coast ~50–110 mm/yr, Golis highlands ~400–550 mm/yr, Hargeisa/Borama ~240–360 mm/yr, Hawd/Nugaal ~130–210 mm/yr) from 10-year Open-Meteo daily rainfall (2015–2024), NASA MODIS MOD16A3GF 500 m Actual Evapotranspiration, ISRIC SoilGrids 250 m sand/clay permeability, and ESA WorldCover 10 m imperviousness masking plus D8 wadi transmission losses. Each site's 500 m capture-zone recharge is benchmarked against annual pumping demand alongside solar PV + submersible pump LCOW economics.</p>
+                        <p>Physical net groundwater recharge (mm/yr and m³/yr per km²) is computed across Somaliland &amp; Puntland climate zones from 10-year Open-Meteo daily rainfall (2015–2024), NASA MODIS MOD16A3GF 500 m Actual Evapotranspiration, ISRIC SoilGrids 250 m sand/clay permeability, and ESA WorldCover 10 m imperviousness masking plus D8 wadi transmission losses. Each site's 500 m capture-zone recharge is benchmarked against annual pumping demand alongside solar PV + submersible pump LCOW economics.</p>
                     </section>
 
                     <section class="method-section method-disclaimer">
                         <h3>4. Engineering Siting Disclaimer</h3>
-                        <p>National grid interpolations support pre-feasibility screening and portfolio prioritization across all 6 regions. Site-specific borehole siting must be verified in the field using Vertical Electrical Sounding (VES) or Transient Electromagnetic (TEM) geophysical surveys prior to mobilization, particularly for Taleex evaporite gypsum and Guban coastal salinity zoning.</p>
+                        <p>Grid interpolations support pre-feasibility screening and portfolio prioritization across all 8 ADM1 regions of Somaliland and Puntland. Site-specific borehole siting must be verified in the field using Vertical Electrical Sounding (VES) or Transient Electromagnetic (TEM) geophysical surveys prior to mobilization, particularly for Taleex evaporite gypsum and coastal salinity zoning.</p>
                     </section>
 
                     <section class="method-section method-watex">
                         <h3>5. Tier-1 Multi-Sensor Satellite &amp; Seismic Fusion (WATEX™ + ALOS-2 L-Band)</h3>
-                        <p>Undrilled national exploration prospects across all 6 regions fuse ALOS-2 PALSAR L-band (23.6 cm) sand-penetrating radar for sub-sand paleochannels and structural fractures, 5-year dry-season MODIS NDVI/NDMI/LST composites (2021–2025), Sentinel-1A C-band SAR directional lineament density, ESA WorldCover 10 m urban heat-island and cropland masking, Copernicus GLO-30 D8/TWI drainage, and USGS seismicity + 14 Somaliland rift fault systems.</p>
-                        <p class="method-note"><strong>Turkana / Lotikipi Ground-Truthing Mandate:</strong> As demonstrated by the 2013 Lotikipi Basin discovery in Turkana, Kenya—where satellite radar and thermal mapping successfully located deep aquifer structure, yet confirmatory drilling revealed brackish salinity (~2,500–3,500 mg/L TDS) requiring desalination—remote sensing identifies <em>structural porosity and moisture</em>, not dissolved-solid chemistry. Mandatory site-level VES/TEM soundings and borehole EC/TDS hydrochemical testing are required before production well completion, especially across Taleex evaporites and Guban coastal plains.</p>
+                        <p>Eighteen ranked undrilled exploration prospects (`EXP-01`–`EXP-18`) across Somaliland &amp; Puntland fuse ALOS-2 PALSAR L-band (23.6 cm) sand-penetrating radar for sub-sand paleochannels and structural fractures, 5-year dry-season MODIS NDVI/NDMI/LST composites (2021–2025), Sentinel-1A C-band SAR directional lineament density, ESA WorldCover 10 m urban heat-island and cropland masking, Copernicus GLO-30 D8/TWI drainage, and USGS seismicity + 22 regional rift fault systems.</p>
+                        <p class="method-note"><strong>Turkana / Lotikipi Ground-Truthing Mandate:</strong> As demonstrated by the 2013 Lotikipi Basin discovery in Turkana, Kenya—where satellite radar and thermal mapping successfully located deep aquifer structure, yet confirmatory drilling revealed brackish salinity (~2,500–3,500 mg/L TDS) requiring desalination—remote sensing identifies <em>structural porosity and moisture</em>, not dissolved-solid chemistry. Mandatory site-level VES/TEM soundings and borehole EC/TDS hydrochemical testing are required before production well completion, especially across Taleex evaporites and coastal plains.</p>
                     </section>
 
                     <section class="method-section">
                         <h3>6. Cooper-Jacob Pumping Hydraulics &amp; Schlumberger VES Inversion</h3>
-                        <p>Site-level transient drawdown over a 72-hour constant-rate pumping test is simulated via the Cooper-Jacob radial flow approximation using calibrated aquifer transmissivity and selectable confined/semi-confined/unconfined storativity regimes. Sixteen calibrated national Schlumberger VES stations (AB/2 up to 400 m) and custom user CSV soundings resolve 4-layer geoelectric columns (topsoil, vadose, target aquifer, basement) with resistivity-based salinity screening.</p>
+                        <p>Site-level transient drawdown over a 72-hour constant-rate pumping test is simulated via the Cooper-Jacob radial flow approximation using calibrated aquifer transmissivity and selectable confined/semi-confined/unconfined storativity regimes. Twenty-four calibrated Schlumberger VES stations (AB/2 up to 400 m across Somaliland &amp; Puntland) and custom user CSV soundings resolve 4-layer geoelectric columns (topsoil, vadose, target aquifer, basement) with resistivity-based salinity screening.</p>
                     </section>
 
                     <section class="method-section method-watex">

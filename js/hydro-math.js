@@ -406,9 +406,9 @@ function extractVesStations(vectorsData) {
  */
 export function createHydroMath(gridData, vectorsData) {
   const meta = gridData?.meta || {};
-  const bounds = meta.bounds || { south: 8.0, north: 11.55, west: 42.65, east: 49.0 };
-  const rows = Number(meta.rows) || 144;
-  const cols = Number(meta.cols) || 256;
+  const bounds = meta.bounds || { south: 4.25, north: 12.05, west: 42.65, east: 51.50 };
+  const rows = Number(meta.rows) || 216;
+  const cols = Number(meta.cols) || 248;
   const grids = gridData?.grids || {};
   const stats = gridData?.stats || {};
   const hasMask = Array.isArray(grids.mask) && grids.mask.length >= rows * cols;
