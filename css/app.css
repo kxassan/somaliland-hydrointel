@@ -624,6 +624,161 @@ button {
     color: #ffffff;
 }
 
+.pill-btn-accent {
+    border-color: rgba(6, 214, 160, 0.45);
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.2), rgba(6, 214, 160, 0.16));
+    color: #a7f3d0;
+}
+
+.pill-btn-accent.is-active {
+    border-color: var(--accent-teal);
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.35), rgba(6, 214, 160, 0.28));
+    color: #ffffff;
+}
+
+/* ==========================================================================
+   3D Elevation & Subsurface Depth Stage (Three.js WebGL)
+   ========================================================================== */
+
+.view-3d-stage {
+    position: absolute;
+    inset: 0;
+    z-index: 500;
+    background: #060b16;
+}
+
+.view-3d-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+}
+
+.hud-3d-panel {
+    position: absolute;
+    top: 78px;
+    left: 12px;
+    width: 320px;
+    max-width: calc(100vw - var(--drawer-width) - 36px);
+    z-index: 520;
+    background: var(--bg-glass-strong);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-hud);
+    overflow: hidden;
+}
+
+.hud-3d-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border-subtle);
+    background: rgba(9, 13, 24, 0.72);
+}
+
+.hud-3d-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #f8fafc;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.hud-3d-title i {
+    color: var(--accent-cyan);
+}
+
+.hud-3d-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.hud-3d-mini-btn,
+.hud-3d-exit-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 8px;
+    border-radius: 7px;
+    border: 1px solid var(--border-subtle);
+    background: rgba(30, 41, 59, 0.72);
+    color: var(--text-primary);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.hud-3d-mini-btn[aria-expanded="true"] i {
+    transform: rotate(180deg);
+}
+
+.hud-3d-body {
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: calc(100dvh - 220px);
+    overflow-y: auto;
+}
+
+.hud-3d-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.hud-3d-sliders {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.hud-3d-slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 11px;
+    color: var(--text-secondary);
+}
+
+.hud-3d-slider-row span {
+    display: flex;
+    justify-content: space-between;
+}
+
+.hud-3d-slider-row strong {
+    color: var(--accent-cyan);
+}
+
+.hud-3d-slider-row input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent-cyan);
+}
+
+.hud-3d-hint {
+    font-size: 10px;
+    color: var(--text-muted);
+    text-align: center;
+    padding-top: 2px;
+    border-top: 1px solid var(--border-subtle);
+}
+
+body.mode-3d-active .leaflet-bottom.leaflet-right,
+body.mode-3d-active #cursor-telemetry {
+    display: none;
+}
+
 .layers-card {
     width: fit-content;
     max-width: 100%;
@@ -2978,11 +3133,22 @@ body.drawer-collapsed .leaflet-bottom.leaflet-right {
         order: 3;
         flex: 1 1 100%;
         display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: repeat(5, minmax(0, 1fr));
         gap: 3px;
         width: 100%;
         max-width: 100%;
         overflow: visible;
+    }
+
+    .hud-3d-panel {
+        top: calc(var(--cmd-actual-h, 138px) + max(8px, env(safe-area-inset-top, 0px)) + 8px);
+        left: max(8px, env(safe-area-inset-left, 0px));
+        width: calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+        max-width: 360px;
+    }
+
+    .hud-3d-body {
+        max-height: calc(100dvh - var(--cmd-actual-h, 138px) - 180px);
     }
 
     .mode-btn {

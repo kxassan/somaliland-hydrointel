@@ -12,7 +12,7 @@ import {
   parseVesCSV,
   interpretVesCurve,
   simulatePumpingTest,
-} from './tier2-engine.js?v=20261208m3';
+} from './tier2-engine.js?v=20261208m5';
 
 const PRESET_TRANSECTS = {
   berbera_hawd: {
@@ -308,6 +308,13 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
   // Chart.js instance
   let bhChart = null;
 
+  // 3D Elevation & Subsurface Depth state
+  let is3dActive = false;
+  let last2dMode = 'depth';
+  let current3dDrape = 'elevation';
+  let viewer3d = null;
+  let viewer3dPromise = null;
+
   // Cached DOM references
   const dom = {
     body: document.body,
@@ -339,8 +346,22 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     actionCsv: document.getElementById('action-export-csv'),
     actionCopyLink: document.getElementById('action-copy-link'),
 
-    // Map HUDs
+    // Map HUDs & 3D Stage
     basemapButtons: [...document.querySelectorAll('.pill-btn[data-basemap]')],
+    btnOpen3dView: document.getElementById('btn-open-3d-view'),
+    view3dStage: document.getElementById('view-3d-stage'),
+    view3dCanvas: document.getElementById('view-3d-canvas'),
+    hud3dPanel: document.getElementById('hud-3d-panel'),
+    hud3dBody: document.getElementById('hud-3d-body'),
+    btn3dTogglePanel: document.getElementById('btn-3d-toggle-panel'),
+    btn3dExit: document.getElementById('btn-3d-exit'),
+    drape3dButtons: [...document.querySelectorAll('.drape-3d-btn[data-drape]')],
+    slider3dExag: document.getElementById('slider-3d-exag'),
+    val3dExag: document.getElementById('val-3d-exag'),
+    slider3dOpacity: document.getElementById('slider-3d-opacity'),
+    val3dOpacity: document.getElementById('val-3d-opacity'),
+    layer3dChips: [...document.querySelectorAll('[data-3d-layer]')],
+    cam3dButtons: [...document.querySelectorAll('.cam-3d-btn[data-cam3d]')],
     regionJump: document.getElementById('region-jump'),
     layerChips: [...document.querySelectorAll('.layer-chip[data-layer]')],
     opacitySlider: document.getElementById('opacity-slider'),
@@ -708,6 +729,17 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
           </div>
         </div>
       `;
+    } else if (mode === 'elevation') {
+      dom.legendTitle.textContent = '3D Terrain & Subsurface Depth';
+      dom.legendUnit.textContent = 'COP-30 (m asl) · Cyan=SWL · Violet=Basement';
+      dom.legendBars.innerHTML = `
+        <div>
+          <div class="legend-gradient-bar" style="background: linear-gradient(90deg, #10b981 0%, #84cc16 20%, #d97706 45%, #b45309 68%, #94a3b8 85%, #f8fafc 100%);"></div>
+          <div class="legend-ticks">
+            <span>0 m Coast</span><span>500 m</span><span>1,150 m</span><span>2,120 m</span>
+          </div>
+        </div>
+      `;
     } else {
       dom.legendTitle.textContent = 'Groundwater Potential Zone (GWPZ)';
       dom.legendUnit.textContent = 'Composite Index (0–100)';
@@ -729,17 +761,98 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     chip.setAttribute('aria-pressed', String(active));
   }
 
-  function setModeUI(mode) {
-    const valid = ALL_MODES.has(mode) ? mode : 'depth';
-    currentMode = valid;
-    const isSatMode = SAT_MODES.has(valid);
+  async function ensure3DViewer() {
+    if (viewer3d) return viewer3d;
+    if (!viewer3dPromise) {
+      viewer3dPromise = import('./elevation-3d.js?v=20261208m5')
+        .then((mod) => {
+          viewer3d = mod.createElevation3DViewer(dom.view3dCanvas, gridData, vectorsData, {
+            onSelectPoint(lat, lng) {
+              mapEngine?.selectPoint?.(lat, lng);
+              if (window.matchMedia('(max-width: 900px)').matches) {
+                setDrawerOpen(false);
+              }
+            },
+          });
+          return viewer3d;
+        })
+        .catch((err) => {
+          viewer3dPromise = null;
+          console.error('[HydroIntel] Failed to initialize 3D viewer:', err);
+          showToast('3D WebGL view unavailable in this browser', 'fa-triangle-exclamation');
+          return null;
+        });
+    }
+    return viewer3dPromise;
+  }
 
+  function sync3dButtonsUI() {
     for (const btn of dom.modeButtons) {
-      const btnMode = btn.dataset.mode;
-      const isMatch = btnMode === 'sat_targets' ? isSatMode : btnMode === valid;
+      const isMatch = is3dActive
+        ? btn.dataset.mode === 'elevation_3d'
+        : btn.dataset.mode === (SAT_MODES.has(currentMode) ? 'sat_targets' : currentMode);
       btn.classList.toggle('is-active', isMatch);
       btn.setAttribute('aria-pressed', String(isMatch));
     }
+    if (dom.btnOpen3dView) {
+      dom.btnOpen3dView.classList.toggle('is-active', is3dActive);
+      dom.btnOpen3dView.setAttribute('aria-pressed', String(is3dActive));
+    }
+  }
+
+  function legendModeFor3dDrape(drape) {
+    if (drape === 'swl') return 'depth';
+    if (drape === 'yield') return 'yield';
+    if (drape === 'watex') return 'sat_targets';
+    return 'elevation';
+  }
+
+  async function set3DMode(active) {
+    const want3d = Boolean(active);
+    if (!want3d) {
+      is3dActive = false;
+      if (dom.view3dStage) dom.view3dStage.hidden = true;
+      dom.body.classList.remove('mode-3d-active');
+      viewer3d?.setVisible(false);
+      sync3dButtonsUI();
+      renderLegend(currentMode);
+      return;
+    }
+
+    is3dActive = true;
+    dom.body.classList.add('mode-3d-active');
+    if (dom.view3dStage) dom.view3dStage.hidden = false;
+    sync3dButtonsUI();
+    renderLegend(legendModeFor3dDrape(current3dDrape));
+
+    // On phones, keep 3D control card compact initially so full 3D relief is immediately visible
+    if (window.matchMedia('(max-width: 900px)').matches && dom.hud3dBody && dom.btn3dTogglePanel) {
+      dom.hud3dBody.hidden = true;
+      dom.btn3dTogglePanel.setAttribute('aria-expanded', 'false');
+    }
+
+    const v = await ensure3DViewer();
+    if (!v || !is3dActive) return;
+    v.setVisible(true);
+    if (currentSite?.inBounds) {
+      v.selectPointMarker(currentSite.lat, currentSite.lng);
+    }
+  }
+
+  function setModeUI(mode) {
+    if (mode === 'elevation_3d') {
+      set3DMode(true);
+      return;
+    }
+    if (is3dActive) {
+      set3DMode(false);
+    }
+    const valid = ALL_MODES.has(mode) ? mode : 'depth';
+    currentMode = valid;
+    last2dMode = valid;
+    const isSatMode = SAT_MODES.has(valid);
+
+    sync3dButtonsUI();
 
     for (const btn of dom.submodeButtons) {
       const isMatch = btn.dataset.mode === valid;
@@ -1032,6 +1145,9 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     }
 
     const locName = resolvePlaceName(site.lat, site.lng);
+    if (viewer3d && site.inBounds) {
+      viewer3d.selectPointMarker(site.lat, site.lng);
+    }
     if (dom.dossierLocation) dom.dossierLocation.textContent = locName;
     if (dom.mobilePeekLocation) dom.mobilePeekLocation.textContent = locName;
     if (dom.mobileSheetTitle) dom.mobileSheetTitle.textContent = locName;
@@ -2748,6 +2864,9 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     } else if (Number.isFinite(item.lat) && Number.isFinite(item.lng)) {
       mapEngine?.flyTo?.(item.lat, item.lng, 13);
       mapEngine?.selectPoint?.(item.lat, item.lng);
+      if (is3dActive && viewer3d) {
+        viewer3d.focusLatLng(item.lat, item.lng, 22);
+      }
       setActiveTab('dossier');
     }
   }
@@ -2761,8 +2880,78 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     for (const btn of dom.modeButtons) {
       btn.addEventListener('click', () => {
         const mode = btn.dataset.mode;
+        if (mode === 'elevation_3d') {
+          set3DMode(true);
+          return;
+        }
         setModeUI(mode);
         mapEngine?.setMode?.(mode);
+      });
+    }
+
+    dom.btnOpen3dView?.addEventListener('click', () => {
+      set3DMode(true);
+      if (window.matchMedia('(max-width: 900px)').matches) {
+        setDrawerOpen(false);
+      }
+    });
+
+    dom.btn3dExit?.addEventListener('click', () => {
+      setModeUI(last2dMode);
+      mapEngine?.setMode?.(last2dMode);
+    });
+
+    dom.btn3dTogglePanel?.addEventListener('click', () => {
+      if (!dom.hud3dBody) return;
+      const nextOpen = dom.hud3dBody.hidden;
+      dom.hud3dBody.hidden = !nextOpen;
+      dom.btn3dTogglePanel.setAttribute('aria-expanded', String(nextOpen));
+    });
+
+    for (const btn of dom.drape3dButtons) {
+      btn.addEventListener('click', () => {
+        const drape = btn.dataset.drape || 'elevation';
+        current3dDrape = drape;
+        for (const b of dom.drape3dButtons) {
+          const active = b === btn;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-pressed', String(active));
+        }
+        viewer3d?.setSurfaceDrape(drape);
+        if (is3dActive) renderLegend(legendModeFor3dDrape(drape));
+      });
+    }
+
+    dom.slider3dExag?.addEventListener('input', () => {
+      const val = Number(dom.slider3dExag.value) || 45;
+      if (dom.val3dExag) dom.val3dExag.textContent = `${val}×`;
+      viewer3d?.setExaggeration(val);
+    });
+
+    dom.slider3dOpacity?.addEventListener('input', () => {
+      const pct = Number(dom.slider3dOpacity.value) || 85;
+      if (dom.val3dOpacity) dom.val3dOpacity.textContent = `${pct}%`;
+      viewer3d?.setTerrainOpacity(pct / 100);
+    });
+
+    for (const chip of dom.layer3dChips) {
+      chip.addEventListener('click', () => {
+        const nextActive = !chip.classList.contains('is-active');
+        chip.classList.toggle('is-active', nextActive);
+        chip.setAttribute('aria-pressed', String(nextActive));
+        viewer3d?.setLayerVisibility(chip.dataset['3dLayer'], nextActive);
+      });
+    }
+
+    for (const btn of dom.cam3dButtons) {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.cam3d || 'all';
+        for (const b of dom.cam3dButtons) {
+          const active = b === btn;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-pressed', String(active));
+        }
+        viewer3d?.focusPreset(key);
       });
     }
 
@@ -2891,6 +3080,10 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     dom.regionJump?.addEventListener('change', () => {
       const val = dom.regionJump.value;
       if (val === 'all') {
+        if (is3dActive && viewer3d) {
+          viewer3d.fitAll();
+          return;
+        }
         if (typeof mapEngine?.fitNationalBounds === 'function') {
           mapEngine.fitNationalBounds();
         } else {
@@ -2900,6 +3093,9 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
       }
       const region = REGION_JUMPS[val];
       if (!region) return;
+      if (is3dActive && viewer3d) {
+        viewer3d.focusLatLng(region.lat, region.lng, 24);
+      }
       if (typeof mapEngine?.flyToRegion === 'function') {
         mapEngine.flyToRegion(region.lat, region.lng, region.zoom);
       } else {
