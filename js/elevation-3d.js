@@ -9,10 +9,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-const ASSET_VERSION = '20261208m6';
+const ASSET_VERSION = '20261208m7';
 const DEM_URL = `./data/terrain3d_dem.png?v=${ASSET_VERSION}`;
 const MASK_AO_URL = `./data/terrain3d_mask_ao.png?v=${ASSET_VERSION}`;
 const SAT_URL = `./data/terrain3d_sat.jpg?v=${ASSET_VERSION}`;
+const WATEX_URL = `./data/terrain3d_watex.png?v=${ASSET_VERSION}`;
 const META_URL = `./data/terrain3d_meta.json?v=${ASSET_VERSION}`;
 
 const CAMERA_PRESETS = {
@@ -318,11 +319,15 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
   let cameraAnim = null;
   let isDestroyed = false;
 
-  // High-res CPU elevation & mask buffers (populated once assets load)
+  // High-res CPU elevation, mask & WATEX/vadose buffers (populated once assets load)
   let demW = cols;
   let demH = rows;
   let highResElevM = null;
   let highResMask = null;
+  let watexW = 0;
+  let watexH = 0;
+  let highResWatex = null;
+  let highResVadoseM = null;
   let metaData = null;
 
   let assetsSettled = false;
@@ -384,6 +389,21 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
       return sampleGridBilinear(highResMask, lat, lng, demH, demW);
     }
     return sampleGridBilinear(maskGrid, lat, lng, rows, cols) * 255;
+  }
+
+  /** Bilinearly sample high-res mountain vadose depth offset (meters). */
+  function sampleHighResVadoseM(lat, lng) {
+    if (highResVadoseM && watexW > 1 && watexH > 1) {
+      return sampleGridBilinear(highResVadoseM, lat, lng, watexH, watexW);
+    }
+    return 0;
+  }
+
+  /** Compute mountain-damped subsurface water depth matching GPU waterTableMesh. */
+  function computeMountainDampedSwlM(rawSwlM, rawBaseM, lat, lng) {
+    const baseDepth = Math.max(rawBaseM, 90.0);
+    const extraVadose = sampleHighResVadoseM(lat, lng);
+    return Math.min(Math.max(rawSwlM, 24.0) + extraVadose, Math.max(baseDepth - 45.0, 24.0));
   }
 
   // -------------------------------------------------------------------------
@@ -487,6 +507,20 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
     return tex;
   }
 
+  function buildFallbackWatexHiTexture() {
+    const data = new Uint8Array([0, 255, 0, 255]);
+    const tex = new THREE.DataTexture(data, 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
+    tex.flipY = true;
+    tex.colorSpace = THREE.NoColorSpace;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
   function buildHydroDataTexture() {
     const data = new Uint8Array(cols * rows * 4);
     for (let i = 0; i < cols * rows; i += 1) {
@@ -512,8 +546,10 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
   let demTex = buildFallbackDemTexture();
   let maskAoTex = buildFallbackMaskAoTexture();
   let satTex = buildFallbackSatTexture();
+  let watexHiTex = buildFallbackWatexHiTexture();
   const hydroDataTex = buildHydroDataTexture();
   let hasSatTex = 0.0;
+  let hasWatexHiTex = 0.0;
 
   // Shared uniforms referenced across terrain, ocean, subsurface sheets, borders, skirt, sliceWall
   const sharedUniforms = {
@@ -522,6 +558,8 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
     uMaskAoTex: { value: maskAoTex },
     uSatTex: { value: satTex },
     uHasSatTex: { value: hasSatTex },
+    uWatexHiTex: { value: watexHiTex },
+    uHasWatexHiTex: { value: hasWatexHiTex },
     uHydroDataTex: { value: hydroDataTex },
     uElevScale: { value: BASE_Y_PER_M * currentExag },
     uNormalReliefScale: { value: currentExag },
@@ -748,6 +786,8 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
       uniform sampler2D uMaskAoTex;
       uniform sampler2D uSatTex;
       uniform float uHasSatTex;
+      uniform sampler2D uWatexHiTex;
+      uniform float uHasWatexHiTex;
       uniform sampler2D uHydroDataTex;
       uniform float uNormalReliefScale;
       uniform vec2 uMetersPerTexel;
@@ -861,14 +901,15 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
             1400.0, vec3(0.045, 0.675, 0.330)
           );
         } else if (uDrapeMode == 4) {
-          float watex = texture2D(uHydroDataTex, vUv).b * 100.0;
+          float watex = uHasWatexHiTex > 0.5 ? texture2D(uWatexHiTex, vUv).r * 100.0 : texture2D(uHydroDataTex, vUv).b * 100.0;
+          vec3 slateLow = mix(vec3(0.024, 0.036, 0.062), vec3(0.062, 0.052, 0.045), smoothstep(0.14, 0.44, physSlope));
           albedo = ramp5(
             watex,
-            20.0, vec3(0.016, 0.028, 0.055),
-            48.0, vec3(0.915, 0.365, 0.008),
-            64.0, vec3(0.008, 0.470, 0.680),
-            78.0, vec3(0.010, 0.480, 0.250),
-            94.0, vec3(0.985, 0.745, 0.055)
+            40.0, slateLow,
+            54.0, vec3(0.915, 0.365, 0.008),
+            68.0, vec3(0.008, 0.470, 0.680),
+            81.0, vec3(0.010, 0.480, 0.250),
+            90.0, vec3(0.985, 0.745, 0.055)
           );
         } else {
           albedo = hypsometricColor(elevM, physSlope);
@@ -966,6 +1007,8 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
       },
       vertexShader: /* glsl */ `
         uniform sampler2D uHydroDataTex;
+        uniform sampler2D uWatexHiTex;
+        uniform float uHasWatexHiTex;
         uniform float uElevScale;
         uniform float uIsWaterTable;
         varying vec2 vUv;
@@ -978,9 +1021,15 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
           float elevM = sampleElevM(uv);
           vec4 hydro = texture2D(uHydroDataTex, uv);
           float rawDepthM = uIsWaterTable > 0.5 ? (hydro.r * 320.0) : (hydro.a * 3000.0);
-          float depthM = uIsWaterTable > 0.5 ? max(rawDepthM, 24.0) : max(rawDepthM, 90.0);
+          float baseDepth = max(hydro.a * 3000.0, 90.0);
+          float extraVadose = (uIsWaterTable > 0.5 && uHasWatexHiTex > 0.5)
+            ? texture2D(uWatexHiTex, uv).b * 1000.0
+            : 0.0;
+          float depthM = uIsWaterTable > 0.5
+            ? min(max(rawDepthM, 24.0) + extraVadose, max(baseDepth - 45.0, 24.0))
+            : baseDepth;
           float worldBias = uIsWaterTable > 0.5 ? 0.14 : 0.24;
-          vDepthM = rawDepthM;
+          vDepthM = depthM;
           vec3 displaced = position;
           displaced.y = (elevM - depthM) * uElevScale - worldBias;
           vec4 wp = modelMatrix * vec4(displaced, 1.0);
@@ -1258,8 +1307,12 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
 
       const e1 = sampleHighResElevM(lat1, lng1);
       const e2 = sampleHighResElevM(lat2, lng2);
-      const swl1 = sampleGridBilinear(swlGrid, lat1, lng1);
-      const swl2 = sampleGridBilinear(swlGrid, lat2, lng2);
+      const rawSwl1 = sampleGridBilinear(swlGrid, lat1, lng1);
+      const rawSwl2 = sampleGridBilinear(swlGrid, lat2, lng2);
+      const baseGrid1 = sampleGridBilinear(basementGrid, lat1, lng1);
+      const baseGrid2 = sampleGridBilinear(basementGrid, lat2, lng2);
+      const swl1 = computeMountainDampedSwlM(rawSwl1, baseGrid1, lat1, lng1);
+      const swl2 = computeMountainDampedSwlM(rawSwl2, baseGrid2, lat2, lng2);
       const base1 = sampleBasementLocalMax(lat1, lng1);
       const base2 = sampleBasementLocalMax(lat2, lng2);
 
@@ -1420,8 +1473,10 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
       const lng = bounds.west + u * (bounds.east - bounds.west);
 
       const e = sampleHighResElevM(clipLat, lng);
-      const swlM = sampleGridBilinear(swlGrid, clipLat, lng);
-      const baseM = sampleGridBilinear(basementGrid, clipLat, lng);
+      const rawSwlM = sampleGridBilinear(swlGrid, clipLat, lng);
+      const rawBaseM = sampleGridBilinear(basementGrid, clipLat, lng);
+      const baseM = Math.max(rawBaseM, 90.0);
+      const swlM = computeMountainDampedSwlM(rawSwlM, rawBaseM, clipLat, lng);
 
       const yTop = elevToY(e);
       const ySwl = Math.min(yTop - 0.03, elevToY(e - swlM));
@@ -1744,12 +1799,32 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
     return { w, h, arr };
   }
 
+  function decodeWatexImage(img) {
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, w, h);
+    const pixels = ctx.getImageData(0, 0, w, h).data;
+    const watexArr = new Float32Array(w * h);
+    const vadoseArr = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i += 1) {
+      const p = i * 4;
+      watexArr[i] = (pixels[p] / 255.0) * 100.0;
+      vadoseArr[i] = (pixels[p + 2] / 255.0) * 1000.0;
+    }
+    return { w, h, watexArr, vadoseArr };
+  }
+
   (async function loadHighResAssets() {
-    const [demRes, maskRes, satRes, metaRes] = await Promise.allSettled([
-      loadImage(DEM_URL),
-      loadImage(MASK_AO_URL),
-      loadImage(SAT_URL),
-      fetch(META_URL).then((r) => (r.ok ? r.json() : null)),
+    const [demRes, maskRes, satRes, watexRes, metaRes] = await Promise.allSettled([
+      loadImage(DEM_URL).catch((err) => Promise.reject(err)),
+      loadImage(MASK_AO_URL).catch((err) => Promise.reject(err)),
+      loadImage(SAT_URL).catch((err) => Promise.reject(err)),
+      loadImage(WATEX_URL).catch((err) => Promise.reject(err)),
+      fetch(META_URL).then((r) => (r.ok ? r.json() : null)).catch(() => null),
     ]);
 
     if (isDestroyed) return;
@@ -1826,6 +1901,37 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
       prevSatTex.dispose();
     } else {
       console.warn('[Hydro3D] High-res satellite imagery load failed, using hypsometric fallback:', satRes.reason);
+    }
+
+    if (watexRes.status === 'fulfilled') {
+      try {
+        const watexImg = watexRes.value;
+        const decodedWatex = decodeWatexImage(watexImg);
+        watexW = decodedWatex.w;
+        watexH = decodedWatex.h;
+        highResWatex = decodedWatex.watexArr;
+        highResVadoseM = decodedWatex.vadoseArr;
+
+        const prevWatexTex = watexHiTex;
+        watexHiTex = new THREE.Texture(watexImg);
+        watexHiTex.flipY = true;
+        watexHiTex.colorSpace = THREE.NoColorSpace;
+        watexHiTex.minFilter = THREE.LinearFilter;
+        watexHiTex.magFilter = THREE.LinearFilter;
+        watexHiTex.generateMipmaps = false;
+        watexHiTex.wrapS = THREE.ClampToEdgeWrapping;
+        watexHiTex.wrapT = THREE.ClampToEdgeWrapping;
+        watexHiTex.needsUpdate = true;
+
+        hasWatexHiTex = 1.0;
+        sharedUniforms.uWatexHiTex.value = watexHiTex;
+        sharedUniforms.uHasWatexHiTex.value = 1.0;
+        prevWatexTex.dispose();
+      } catch (err) {
+        console.warn('[Hydro3D] High-res WATEX decode failed, using grid fallback:', err);
+      }
+    } else {
+      console.warn('[Hydro3D] High-res WATEX texture load failed, using grid fallback:', watexRes.reason);
     }
 
     rebuildPerimeterSkirtSegments();
@@ -2143,6 +2249,7 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
       demTex.dispose();
       maskAoTex.dispose();
       satTex.dispose();
+      watexHiTex.dispose();
       hydroDataTex.dispose();
 
       controls.dispose();

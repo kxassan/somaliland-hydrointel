@@ -12,7 +12,7 @@ import {
   parseVesCSV,
   interpretVesCurve,
   simulatePumpingTest,
-} from './tier2-engine.js?v=20261208m6';
+} from './tier2-engine.js?v=20261208m7';
 
 const PRESET_TRANSECTS = {
   berbera_hawd: {
@@ -653,7 +653,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
       `;
     } else if (mode === 'sat_targets') {
       dom.legendTitle.textContent = 'WATEX™ Exploration Target Score';
-      dom.legendUnit.textContent = 'Multi-Sensor Index (0–100)';
+      dom.legendUnit.textContent = 'DEM-Corrected Multi-Sensor Index (0–100)';
       dom.legendBars.innerHTML = `
         <div>
           <div class="legend-gradient-bar" style="background: linear-gradient(90deg, rgba(15,23,42,0.7) 0%, #f59e0b 45%, #06b6d4 65%, #10b981 82%, #fef08a 100%);"></div>
@@ -867,7 +867,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
   async function ensure3DViewer() {
     if (viewer3d) return viewer3d;
     if (!viewer3dPromise) {
-      viewer3dPromise = import('./elevation-3d.js?v=20261208m6')
+      viewer3dPromise = import('./elevation-3d.js?v=20261208m7')
         .then((mod) => {
           viewer3d = mod.createElevation3DViewer(dom.view3dCanvas, gridData, vectorsData, {
             onSelectPoint(lat, lng) {
@@ -2381,6 +2381,22 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
             const isSel = selectedTargetRank === rank;
             const risk = t.salinity_risk || 'Moderate';
             const riskCls = getSalinityRiskClass(risk);
+            const rawSlope = t.slope_deg;
+            const hasSlope =
+              rawSlope !== null &&
+              rawSlope !== undefined &&
+              rawSlope !== '' &&
+              Number.isFinite(Number(rawSlope));
+            const terrainClass =
+              typeof t.terrain_class === 'string' && t.terrain_class.trim()
+                ? t.terrain_class.trim()
+                : '';
+            const terrainDetail = [terrainClass, hasSlope ? `${formatNum(rawSlope, 1)}°` : '']
+              .filter(Boolean)
+              .join(' · ');
+            const terrainBadge = terrainDetail
+              ? `<span class="salinity-risk-pill" style="background:rgba(56,189,248,0.14);color:#7dd3fc;border:1px solid rgba(56,189,248,0.34);white-space:normal;">${escapeHtml(terrainDetail)}</span>`
+              : '';
             return `
               <button type="button" class="target-card ${isSel ? 'is-selected' : ''}" data-target-rank="${escapeHtml(rank)}">
                 <div class="target-card-top">
@@ -2396,6 +2412,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
                 <div class="target-card-metrics">
                   <span>SWL ${formatNum(t.swl_m, 1)}m · Drill ${formatNum(t.drill_depth_m)}m</span>
                   <span>Est. ${formatNum(t.est_yield_day)} m³/day</span>
+                  ${terrainBadge}
                   <span class="salinity-risk-pill ${riskCls}">${escapeHtml(risk)} Salinity</span>
                 </div>
               </button>
