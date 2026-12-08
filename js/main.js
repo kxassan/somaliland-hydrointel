@@ -4,9 +4,9 @@
  * Leaflet map engine, and UI controller, and wires URL permalink state.
  */
 
-import { createHydroMath } from './hydro-math.js?v=20261208m8';
-import { createMapEngine } from './map-engine.js?v=20261208m8';
-import { createUIController } from './ui-controller.js?v=20261208m8';
+import { createHydroMath } from './hydro-math.js?v=20261208m9';
+import { createMapEngine } from './map-engine.js?v=20261208m9';
+import { createUIController } from './ui-controller.js?v=20261208m9';
 
 const DEFAULT_SITE = { lat: 9.71, lng: 44.08 }; // Geed Deeble Wellfield (Hargeisa)
 const DEFAULT_MODE = 'depth';
@@ -49,6 +49,7 @@ function parseUrlState() {
   const rawInterval = parseInt(getParam('interval'), 10);
   const rawExag = parseFloat(getParam('exag'));
   const rawOpacity = parseFloat(getParam('opacity'));
+  const rawDist = parseFloat(getParam('dist'));
 
   let mode = DEFAULT_MODE;
   if (rawMode === 'elevation_3d') {
@@ -91,6 +92,7 @@ function parseUrlState() {
     interval: VALID_3D_INTERVALS.has(rawInterval) ? rawInterval : null,
     exag: Number.isFinite(rawExag) ? Math.max(5, Math.min(75, Math.round(rawExag))) : null,
     opacity,
+    dist: Number.isFinite(rawDist) ? Math.max(2.2, Math.min(160, rawDist)) : null,
   };
 }
 
@@ -193,8 +195,8 @@ async function bootstrap() {
   const urlState = parseUrlState();
 
   const [gridData, vectorsData, roadsData] = await Promise.all([
-    fetchJson('./data/hydro_grid.json?v=20261208m8', 'Hydrogeological grid'),
-    fetchJson('./data/hydro_vectors.geojson?v=20261208m8', 'Hydrogeological vectors'),
+    fetchJson('./data/hydro_grid.json?v=20261208m9', 'Hydrogeological grid'),
+    fetchJson('./data/hydro_vectors.geojson?v=20261208m9', 'Hydrogeological vectors'),
     fetchJson('./data/planned_roads_north_hargeisa.geojson', 'North Hargeisa planned roads').catch((err) => {
       console.warn('[HydroIntel] Optional planned roads dataset unavailable:', err?.message || err);
       return { type: 'FeatureCollection', features: [] };

@@ -12,7 +12,7 @@ import {
   parseVesCSV,
   interpretVesCurve,
   simulatePumpingTest,
-} from './tier2-engine.js?v=20261208m8';
+} from './tier2-engine.js?v=20261208m9';
 
 const PRESET_TRANSECTS = {
   berbera_hawd: {
@@ -877,7 +877,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
   async function ensure3DViewer() {
     if (viewer3d) return viewer3d;
     if (!viewer3dPromise) {
-      viewer3dPromise = import('./elevation-3d.js?v=20261208m8')
+      viewer3dPromise = import('./elevation-3d.js?v=20261208m9')
         .then((mod) => {
           viewer3d = mod.createElevation3DViewer(dom.view3dCanvas, gridData, vectorsData, {
             onSelectPoint(lat, lng) {
@@ -956,7 +956,12 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     if (params.opacity !== null && params.opacity !== undefined) sync3dOpacity(params.opacity);
     if (params.slice !== null && params.slice !== undefined) sync3dSlice(params.slice);
     if (typeof params.gmaps === 'boolean') sync3dGmapsCities(params.gmaps);
-    if (params.cam) sync3dCam(params.cam, immediateCam);
+    if (params.cam) {
+      sync3dCam(params.cam, immediateCam);
+    } else if (Number.isFinite(params.lat) && Number.isFinite(params.lng) && viewer3d) {
+      const dist = Number.isFinite(params.dist) ? params.dist : 18;
+      viewer3d.focusLatLng?.(params.lat, params.lng, dist, immediateCam);
+    }
   }
 
   async function apply3DParams(params = {}) {

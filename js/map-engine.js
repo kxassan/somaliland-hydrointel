@@ -41,7 +41,7 @@ const RASTER_URLS = {
   depth: './data/rasters/depth_raster.png',
   yield: './data/rasters/yield_raster.png',
   gwpz: './data/rasters/gwpz_raster.png',
-  sat_targets: './data/rasters/sat_composite_raster.png?v=20261208m8',
+  sat_targets: './data/rasters/sat_composite_raster.png?v=20261208m9',
   sat_lband: './data/rasters/sat_lband_raster.png',
   sat_sar: './data/rasters/sat_sar_raster.png',
   sat_moisture: './data/rasters/sat_ndvi_ndmi_raster.png',
