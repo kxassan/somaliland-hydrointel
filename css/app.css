@@ -494,6 +494,55 @@ button {
     max-width: calc(100vw - var(--drawer-width) - 40px);
 }
 
+.hud-toggle-row {
+    display: flex;
+    align-items: center;
+    pointer-events: none;
+}
+
+.hud-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-primary);
+    cursor: pointer;
+    width: fit-content;
+    transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.hud-toggle-btn:hover {
+    border-color: rgba(56, 189, 248, 0.5);
+}
+
+.hud-toggle-btn[aria-expanded="true"] {
+    border-color: rgba(56, 189, 248, 0.45);
+}
+
+.hud-toggle-chevron {
+    font-size: 10px;
+    color: var(--text-muted);
+    transition: transform 0.16s ease;
+}
+
+.hud-toggle-btn[aria-expanded="true"] .hud-toggle-chevron {
+    transform: rotate(180deg);
+}
+
+.hud-controls-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    pointer-events: none;
+    max-width: 100%;
+}
+
+.hud-controls-panel[hidden] {
+    display: none;
+}
+
 .hud-bottom-left {
     position: absolute;
     bottom: 14px;

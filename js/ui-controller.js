@@ -293,6 +293,9 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     body: document.body,
     drawer: document.getElementById('intel-drawer'),
     btnToggleDrawer: document.getElementById('btn-toggle-drawer'),
+    btnToggleHud: document.getElementById('btn-toggle-hud'),
+    hudToggleLabel: document.getElementById('hud-toggle-label'),
+    hudControlsPanel: document.getElementById('hud-controls-panel'),
     tabButtons: [...document.querySelectorAll('.drawer-tab')],
     tabPanels: [...document.querySelectorAll('.tab-panel')],
 
@@ -741,6 +744,27 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     dom.drawer.classList.toggle('is-collapsed', !open);
     dom.body.classList.toggle('drawer-collapsed', !open);
     dom.btnToggleDrawer?.setAttribute('aria-expanded', String(open));
+  }
+
+  function setHudControlsOpen(open, { persist = true } = {}) {
+    if (!dom.hudControlsPanel || !dom.btnToggleHud) return;
+    const isOpen = Boolean(open);
+    if (!isOpen && dom.hudControlsPanel.contains(document.activeElement)) {
+      dom.btnToggleHud.focus();
+    }
+    dom.hudControlsPanel.hidden = !isOpen;
+    dom.hudControlsPanel.inert = !isOpen;
+    dom.btnToggleHud.setAttribute('aria-expanded', String(isOpen));
+    if (dom.hudToggleLabel) {
+      dom.hudToggleLabel.textContent = isOpen ? 'Hide Controls' : 'Map Controls';
+    }
+    if (persist) {
+      try {
+        localStorage.setItem('hydrointel_hud_open', String(isOpen));
+      } catch {
+        // Ignore storage quota or private browsing errors
+      }
+    }
   }
 
   function setActiveTab(tab) {
@@ -2781,6 +2805,11 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
       setDrawerOpen(Boolean(isCollapsed));
     });
 
+    dom.btnToggleHud?.addEventListener('click', () => {
+      const isOpen = dom.btnToggleHud?.getAttribute('aria-expanded') === 'true';
+      setHudControlsOpen(!isOpen);
+    });
+
     for (const btn of dom.tabButtons) {
       btn.addEventListener('click', () => setActiveTab(btn.dataset.tab));
     }
@@ -3282,6 +3311,14 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
       if (e.key === '/' && !e.target.matches('input, textarea, select')) {
         e.preventDefault();
         dom.searchInput?.focus();
+      } else if (
+        (e.key === 'm' || e.key === 'M') &&
+        !e.metaKey && !e.ctrlKey && !e.altKey &&
+        !e.target.matches('input, textarea, select') &&
+        !e.target.isContentEditable
+      ) {
+        const isOpen = dom.btnToggleHud?.getAttribute('aria-expanded') === 'true';
+        setHudControlsOpen(!isOpen);
       } else if (e.key === 'Escape') {
         setExportMenuOpen(false);
         if (isDrawingTransect) {
@@ -3294,6 +3331,13 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
 
   // Initialize UI
   bindEvents();
+  let initialHudOpen = false;
+  try {
+    initialHudOpen = localStorage.getItem('hydrointel_hud_open') === 'true';
+  } catch {
+    initialHudOpen = false;
+  }
+  setHudControlsOpen(initialHudOpen, { persist: false });
   setModeUI('depth');
   renderBoreholeTable();
   renderSatellitePanel();

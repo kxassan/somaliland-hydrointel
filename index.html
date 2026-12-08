@@ -146,6 +146,15 @@
 
         <!-- Top-Left Map Controls HUD -->
         <aside class="hud-top-left" aria-label="Map Layers and Basemap Controls">
+            <div class="hud-toggle-row">
+                <button id="btn-toggle-hud" type="button" class="hud-card hud-toggle-btn" aria-expanded="false" aria-controls="hud-controls-panel" title="Toggle Map &amp; Layer Controls (M)">
+                    <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+                    <span id="hud-toggle-label">Map Controls</span>
+                    <i class="fa-solid fa-chevron-down hud-toggle-chevron" aria-hidden="true"></i>
+                </button>
+            </div>
+
+            <div id="hud-controls-panel" class="hud-controls-panel" hidden inert>
             <div class="hud-card basemap-card">
                 <div class="hud-card-label">Basemap</div>
                 <div class="pill-group" role="group" aria-label="Basemap selection">
@@ -237,6 +246,7 @@
                     <button type="button" class="pill-btn submode-btn" data-mode="mag_anomaly" aria-pressed="false">Aeromag (EMAG2)</button>
                     <button type="button" class="pill-btn submode-btn" data-mode="basement_depth" aria-pressed="false">Basement Depth</button>
                 </div>
+            </div>
             </div>
 
             <div id="transect-hint-banner" class="transect-banner" hidden>
