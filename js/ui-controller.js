@@ -12,7 +12,7 @@ import {
   parseVesCSV,
   interpretVesCurve,
   simulatePumpingTest,
-} from './tier2-engine.js?v=20261208m9';
+} from './tier2-engine.js?v=20261208m10';
 
 const PRESET_TRANSECTS = {
   berbera_hawd: {
@@ -307,6 +307,10 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
 
   // Chart.js instance
   let bhChart = null;
+
+  // WATEX interactive filter range (0–100)
+  let watexFilterMin = 0;
+  let watexFilterMax = 100;
 
   // 3D Elevation & Subsurface Depth state
   let is3dActive = false;
@@ -654,14 +658,72 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     } else if (mode === 'sat_targets') {
       dom.legendTitle.textContent = 'WATEX™ Exploration Target Score';
       dom.legendUnit.textContent = 'DEM-Corrected Multi-Sensor Index (0–100)';
+      const isFiltered = watexFilterMin > 0 || watexFilterMax < 100;
+      const badgeLabel = !isFiltered
+        ? 'All (0–100)'
+        : watexFilterMax === 100
+          ? `Filter: ≥ ${watexFilterMin}`
+          : watexFilterMin === 0
+            ? `Filter: ≤ ${watexFilterMax}`
+            : `Filter: ${watexFilterMin}–${watexFilterMax}`;
+      const bands = [
+        { lo: 0, hi: 45, label: '&lt;45 Low' },
+        { lo: 45, hi: 62, label: '45–62' },
+        { lo: 62, hi: 76, label: '62–76' },
+        { lo: 76, hi: 88, label: '76–88' },
+        { lo: 88, hi: 100, label: '&gt;88 Prime' },
+      ];
       dom.legendBars.innerHTML = `
-        <div>
-          <div class="legend-gradient-bar" style="background: linear-gradient(90deg, rgba(15,23,42,0.7) 0%, #f59e0b 45%, #06b6d4 65%, #10b981 82%, #fef08a 100%);"></div>
+        <div class="watex-filter-wrap">
+          <div class="legend-filter-row">
+            <span id="watex-filter-badge" class="legend-filter-badge${isFiltered ? ' is-filtered' : ''}">${badgeLabel}</span>
+            <button type="button" id="watex-filter-reset" class="legend-filter-reset"${isFiltered ? '' : ' hidden'}>Reset</button>
+          </div>
+          <div class="legend-slider-wrap">
+            <div class="legend-gradient-bar" style="background: linear-gradient(90deg, rgba(15,23,42,0.7) 0%, #f59e0b 45%, #06b6d4 65%, #10b981 82%, #fef08a 100%);">
+              <div id="watex-mask-left" class="legend-range-mask-left" style="width:${watexFilterMin}%"></div>
+              <div id="watex-mask-right" class="legend-range-mask-right" style="width:${100 - watexFilterMax}%"></div>
+            </div>
+            <input type="range" id="watex-filter-min" class="legend-range-input" min="0" max="100" step="1" value="${watexFilterMin}" aria-label="Minimum WATEX score filter" style="z-index:${watexFilterMin > 85 ? 4 : 2}">
+            <input type="range" id="watex-filter-max" class="legend-range-input" min="0" max="100" step="1" value="${watexFilterMax}" aria-label="Maximum WATEX score filter" style="z-index:3">
+          </div>
           <div class="legend-ticks">
-            <span>&lt;45 Low</span><span>45–62</span><span>62–76</span><span>76–88</span><span>&gt;88 Prime</span>
+            ${bands
+              .map((b) => {
+                const active = isFiltered && watexFilterMin === b.lo && watexFilterMax === b.hi;
+                return `<button type="button" class="legend-tick-btn${active ? ' is-active' : ''}" data-range="${b.lo},${b.hi}" aria-pressed="${active}">${b.label}</button>`;
+              })
+              .join('')}
           </div>
         </div>
       `;
+
+      const minInput = document.getElementById('watex-filter-min');
+      const maxInput = document.getElementById('watex-filter-max');
+      const resetBtn = document.getElementById('watex-filter-reset');
+      const tickBtns = [...dom.legendBars.querySelectorAll('.legend-tick-btn[data-range]')];
+
+      minInput?.addEventListener('input', () => {
+        const nextMin = Math.min(Number(minInput.value) || 0, watexFilterMax - 2);
+        applyWatexFilter(nextMin, watexFilterMax);
+      });
+      maxInput?.addEventListener('input', () => {
+        const nextMax = Math.max(Number(maxInput.value) || 100, watexFilterMin + 2);
+        applyWatexFilter(watexFilterMin, nextMax);
+      });
+      resetBtn?.addEventListener('click', () => {
+        applyWatexFilter(0, 100);
+      });
+      for (const btn of tickBtns) {
+        btn.addEventListener('click', () => {
+          const [lo, hi] = (btn.dataset.range || '0,100').split(',').map(Number);
+          if (watexFilterMin === lo && watexFilterMax === hi) {
+            applyWatexFilter(0, 100);
+          } else {
+            applyWatexFilter(lo, hi);
+          }
+        });
+      }
     } else if (mode === 'sat_lband') {
       dom.legendTitle.textContent = 'ALOS-2 PALSAR L-Band (23.6 cm)';
       dom.legendUnit.textContent = 'Sub-Sand Radar Return';
@@ -874,10 +936,71 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     viewer3d?.focusPreset?.(next, immediate);
   }
 
+  function syncWatexFilterLegendUI() {
+    const minInput = document.getElementById('watex-filter-min');
+    const maxInput = document.getElementById('watex-filter-max');
+    const maskLeft = document.getElementById('watex-mask-left');
+    const maskRight = document.getElementById('watex-mask-right');
+    const badge = document.getElementById('watex-filter-badge');
+    const resetBtn = document.getElementById('watex-filter-reset');
+    const isFiltered = watexFilterMin > 0 || watexFilterMax < 100;
+
+    if (minInput) {
+      minInput.value = String(watexFilterMin);
+      minInput.style.zIndex = watexFilterMin > 85 ? '4' : '2';
+    }
+    if (maxInput) {
+      maxInput.value = String(watexFilterMax);
+    }
+    if (maskLeft) maskLeft.style.width = `${watexFilterMin}%`;
+    if (maskRight) maskRight.style.width = `${100 - watexFilterMax}%`;
+    if (badge) {
+      badge.classList.toggle('is-filtered', isFiltered);
+      badge.textContent = !isFiltered
+        ? 'All (0–100)'
+        : watexFilterMax === 100
+          ? `Filter: ≥ ${watexFilterMin}`
+          : watexFilterMin === 0
+            ? `Filter: ≤ ${watexFilterMax}`
+            : `Filter: ${watexFilterMin}–${watexFilterMax}`;
+    }
+    if (resetBtn) resetBtn.hidden = !isFiltered;
+
+    if (dom.legendBars) {
+      const tickBtns = dom.legendBars.querySelectorAll('.legend-tick-btn[data-range]');
+      for (const btn of tickBtns) {
+        const [lo, hi] = (btn.dataset.range || '0,100').split(',').map(Number);
+        const active = isFiltered && watexFilterMin === lo && watexFilterMax === hi;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      }
+    }
+  }
+
+  function applyWatexFilter(minVal = 0, maxVal = 100) {
+    let lo = Math.round(Number(minVal));
+    let hi = Math.round(Number(maxVal));
+    if (!Number.isFinite(lo)) lo = 0;
+    if (!Number.isFinite(hi)) hi = 100;
+    lo = Math.max(0, Math.min(100, lo));
+    hi = Math.max(0, Math.min(100, hi));
+    if (lo > hi) {
+      const tmp = lo;
+      lo = hi;
+      hi = tmp;
+    }
+    watexFilterMin = lo;
+    watexFilterMax = hi;
+
+    syncWatexFilterLegendUI();
+    mapEngine?.setWatexFilter?.(watexFilterMin, watexFilterMax);
+    viewer3d?.setWatexFilter?.(watexFilterMin, watexFilterMax);
+  }
+
   async function ensure3DViewer() {
     if (viewer3d) return viewer3d;
     if (!viewer3dPromise) {
-      viewer3dPromise = import('./elevation-3d.js?v=20261208m9')
+      viewer3dPromise = import('./elevation-3d.js?v=20261208m10')
         .then((mod) => {
           viewer3d = mod.createElevation3DViewer(dom.view3dCanvas, gridData, vectorsData, {
             onSelectPoint(lat, lng) {
@@ -903,6 +1026,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
           });
           window.__hydro3d = viewer3d;
           viewer3d?.setSurfaceDrape?.(current3dDrape);
+          viewer3d?.setWatexFilter?.(watexFilterMin, watexFilterMax);
           viewer3d?.setContoursEnabled?.(current3dContoursEnabled);
           viewer3d?.setContourInterval?.(current3dContourInterval);
           viewer3d?.setExaggeration?.(current3dExag);
@@ -979,6 +1103,11 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     sync3dParams(params, true);
     if (typeof params.gmaps === 'boolean') {
       v.setLayerVisibility?.('gmapsCities', params.gmaps);
+    }
+    if (params.wmin !== null && params.wmin !== undefined || params.wmax !== null && params.wmax !== undefined) {
+      applyWatexFilter(params.wmin ?? 0, params.wmax ?? 100);
+    } else {
+      v.setWatexFilter?.(watexFilterMin, watexFilterMax);
     }
   }
 
@@ -3799,5 +3928,6 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     setActiveTab,
     setModeUI,
     apply3DParams,
+    applyWatexFilter,
   };
 }

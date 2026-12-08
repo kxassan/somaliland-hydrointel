@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-const ASSET_VERSION = '20261208m9';
+const ASSET_VERSION = '20261208m10';
 const DEM_URL = `./data/terrain3d_dem.png?v=${ASSET_VERSION}`;
 const MASK_AO_URL = `./data/terrain3d_mask_ao.png?v=${ASSET_VERSION}`;
 const SAT_URL = `./data/terrain3d_sat.jpg?v=${ASSET_VERSION}`;
@@ -666,6 +666,7 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
     uHasSatTex: { value: hasSatTex },
     uWatexHiTex: { value: watexHiTex },
     uHasWatexHiTex: { value: hasWatexHiTex },
+    uWatexFilter: { value: new THREE.Vector2(0.0, 100.0) },
     uShowGmapsCities: { value: 1.0 },
     uGmapsOverlayTex: { value: gmapsOverlayTex },
     uHasGmapsOverlay: { value: hasGmapsOverlay },
@@ -900,6 +901,7 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
       uniform float uHasSatTex;
       uniform sampler2D uWatexHiTex;
       uniform float uHasWatexHiTex;
+      uniform vec2 uWatexFilter;
       uniform float uShowGmapsCities;
       uniform sampler2D uGmapsOverlayTex;
       uniform float uHasGmapsOverlay;
@@ -1021,7 +1023,7 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
         } else if (uDrapeMode == 4) {
           float watex = uHasWatexHiTex > 0.5 ? texture2D(uWatexHiTex, vUv).r * 100.0 : texture2D(uHydroDataTex, vUv).b * 100.0;
           vec3 slateLow = mix(vec3(0.024, 0.036, 0.062), vec3(0.062, 0.052, 0.045), smoothstep(0.14, 0.44, physSlope));
-          albedo = ramp5(
+          vec3 watexAlbedo = ramp5(
             watex,
             40.0, slateLow,
             54.0, vec3(0.915, 0.365, 0.008),
@@ -1029,6 +1031,13 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
             81.0, vec3(0.010, 0.480, 0.250),
             90.0, vec3(0.985, 0.745, 0.055)
           );
+          float passLo = uWatexFilter.x <= 0.5 ? 1.0 : smoothstep(uWatexFilter.x - 1.5, uWatexFilter.x + 0.5, watex);
+          float passHi = uWatexFilter.y >= 99.5 ? 1.0 : (1.0 - smoothstep(uWatexFilter.y - 0.5, uWatexFilter.y + 1.5, watex));
+          float inFilter = passLo * passHi;
+          vec3 mutedContext = uHasSatTex > 0.5
+            ? vec3(dot(texture2D(uSatTex, vUv).rgb, vec3(0.299, 0.587, 0.114))) * 0.34
+            : vec3(0.04, 0.05, 0.075);
+          albedo = mix(mutedContext, watexAlbedo, inFilter);
         } else {
           albedo = hypsometricColor(elevM, physSlope);
         }
@@ -2701,6 +2710,11 @@ export function createElevation3DViewer(containerEl, gridData, vectorsData, call
       const valid = Object.prototype.hasOwnProperty.call(DRAPE_MODE_INDEX, mode) ? mode : 'satellite';
       currentDrape = valid;
       sharedUniforms.uDrapeMode.value = DRAPE_MODE_INDEX[valid];
+    },
+    setWatexFilter(minVal = 0, maxVal = 100) {
+      const lo = clamp(Math.round(Number(minVal) || 0), 0, 100);
+      const hi = clamp(Math.round(Number(maxVal ?? 100)), lo, 100);
+      sharedUniforms.uWatexFilter.value.set(lo, hi);
     },
     setContoursEnabled(enabled) {
       contoursEnabled = Boolean(enabled);

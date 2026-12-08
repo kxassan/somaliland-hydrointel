@@ -4,9 +4,9 @@
  * Leaflet map engine, and UI controller, and wires URL permalink state.
  */
 
-import { createHydroMath } from './hydro-math.js?v=20261208m9';
-import { createMapEngine } from './map-engine.js?v=20261208m9';
-import { createUIController } from './ui-controller.js?v=20261208m9';
+import { createHydroMath } from './hydro-math.js?v=20261208m10';
+import { createMapEngine } from './map-engine.js?v=20261208m10';
+import { createUIController } from './ui-controller.js?v=20261208m10';
 
 const DEFAULT_SITE = { lat: 9.71, lng: 44.08 }; // Geed Deeble Wellfield (Hargeisa)
 const DEFAULT_MODE = 'depth';
@@ -50,6 +50,8 @@ function parseUrlState() {
   const rawExag = parseFloat(getParam('exag'));
   const rawOpacity = parseFloat(getParam('opacity'));
   const rawDist = parseFloat(getParam('dist'));
+  const rawWmin = parseFloat(getParam('wmin'));
+  const rawWmax = parseFloat(getParam('wmax'));
 
   let mode = DEFAULT_MODE;
   if (rawMode === 'elevation_3d') {
@@ -93,6 +95,8 @@ function parseUrlState() {
     exag: Number.isFinite(rawExag) ? Math.max(5, Math.min(75, Math.round(rawExag))) : null,
     opacity,
     dist: Number.isFinite(rawDist) ? Math.max(2.2, Math.min(160, rawDist)) : null,
+    wmin: Number.isFinite(rawWmin) ? Math.max(0, Math.min(100, Math.round(rawWmin))) : null,
+    wmax: Number.isFinite(rawWmax) ? Math.max(0, Math.min(100, Math.round(rawWmax))) : null,
   };
 }
 
@@ -195,8 +199,8 @@ async function bootstrap() {
   const urlState = parseUrlState();
 
   const [gridData, vectorsData, roadsData] = await Promise.all([
-    fetchJson('./data/hydro_grid.json?v=20261208m9', 'Hydrogeological grid'),
-    fetchJson('./data/hydro_vectors.geojson?v=20261208m9', 'Hydrogeological vectors'),
+    fetchJson('./data/hydro_grid.json?v=20261208m10', 'Hydrogeological grid'),
+    fetchJson('./data/hydro_vectors.geojson?v=20261208m10', 'Hydrogeological vectors'),
     fetchJson('./data/planned_roads_north_hargeisa.geojson', 'North Hargeisa planned roads').catch((err) => {
       console.warn('[HydroIntel] Optional planned roads dataset unavailable:', err?.message || err);
       return { type: 'FeatureCollection', features: [] };
@@ -327,6 +331,8 @@ async function bootstrap() {
 
   if (is3dBoot) {
     await uiController.apply3DParams(urlState);
+  } else if (urlState.wmin !== null || urlState.wmax !== null) {
+    uiController.applyWatexFilter?.(urlState.wmin ?? 0, urlState.wmax ?? 100);
   }
 }
 

@@ -41,7 +41,7 @@ const RASTER_URLS = {
   depth: './data/rasters/depth_raster.png',
   yield: './data/rasters/yield_raster.png',
   gwpz: './data/rasters/gwpz_raster.png',
-  sat_targets: './data/rasters/sat_composite_raster.png?v=20261208m9',
+  sat_targets: './data/rasters/sat_composite_raster.png?v=20261208m10',
   sat_lband: './data/rasters/sat_lband_raster.png',
   sat_sar: './data/rasters/sat_sar_raster.png',
   sat_moisture: './data/rasters/sat_ndvi_ndmi_raster.png',
@@ -717,6 +717,199 @@ export function createMapEngine(containerId, gridData, vectorsData, hydroMath, c
       interactive: false,
       className: `hydro-raster-overlay hydro-raster-${key.replace(/_/g, '-')}`
     });
+  }
+
+  // 2b. Interactive High-Res WATEX Canvas Overlay Filter (0–100 Range)
+  const WATEX_FILTER_W = 640;
+  const WATEX_FILTER_H = 568;
+  const watexLut = (() => {
+    const stops = [
+      [0,   15,  23,  42,  24],
+      [42,  120, 53,  15,  56],
+      [54,  245, 158, 11,  140],
+      [64,  6,   182, 212, 182],
+      [76,  16,  185, 129, 215],
+      [88,  52,  211, 153, 235],
+      [96,  253, 224, 71,  248],
+    ];
+    const lut = new Uint8Array(101 * 4);
+    for (let s = 0; s <= 100; s += 1) {
+      let c = stops[stops.length - 1];
+      if (s <= stops[0][0]) {
+        c = stops[0];
+      } else {
+        for (let k = 1; k < stops.length; k += 1) {
+          if (s <= stops[k][0]) {
+            const a = stops[k - 1];
+            const b = stops[k];
+            const t = (s - a[0]) / Math.max(1e-6, b[0] - a[0]);
+            c = [
+              s,
+              Math.round(a[1] + (b[1] - a[1]) * t),
+              Math.round(a[2] + (b[2] - a[2]) * t),
+              Math.round(a[3] + (b[3] - a[3]) * t),
+              Math.round(a[4] + (b[4] - a[4]) * t),
+            ];
+            break;
+          }
+        }
+      }
+      const p = s * 4;
+      lut[p] = c[1];
+      lut[p + 1] = c[2];
+      lut[p + 2] = c[3];
+      lut[p + 3] = c[4];
+    }
+    return lut;
+  })();
+
+  let watexFilterMin = 0;
+  let watexFilterMax = 100;
+  let watexScoreBuf = null;
+  let watexMaskBuf = null;
+  let watexDataPromise = null;
+
+  const watexCanvas = document.createElement('canvas');
+  watexCanvas.width = WATEX_FILTER_W;
+  watexCanvas.height = WATEX_FILTER_H;
+  watexCanvas.className = 'leaflet-image-layer leaflet-zoom-animated hydro-raster-overlay hydro-raster-sat-targets';
+  watexCanvas.style.pointerEvents = 'none';
+  watexCanvas.style.opacity = String(currentOpacity);
+  const watexCtx = watexCanvas.getContext('2d');
+  const watexImgData = watexCtx.createImageData(WATEX_FILTER_W, WATEX_FILTER_H);
+
+  let watexCanvasBaseW = WATEX_FILTER_W;
+  const WatexFilterCanvasLayer = L.Layer.extend({
+    onAdd(m) {
+      this._map = m;
+      m.getPanes().overlayPane.appendChild(watexCanvas);
+      this._reset();
+    },
+    onRemove() {
+      watexCanvas.remove();
+      this._map = null;
+    },
+    getEvents() {
+      return {
+        viewreset: this._reset,
+        zoom: this._reset,
+        zoomanim: this._animateZoom,
+      };
+    },
+    _animateZoom(e) {
+      if (!this._map) return;
+      const nw = this._map._latLngToNewLayerPoint(imageBounds.getNorthWest(), e.zoom, e.center);
+      const se = this._map._latLngToNewLayerPoint(imageBounds.getSouthEast(), e.zoom, e.center);
+      const scale = Math.max(1e-4, (se.x - nw.x) / Math.max(1, watexCanvasBaseW));
+      L.DomUtil.setTransform(watexCanvas, nw, scale);
+    },
+    _reset() {
+      if (!this._map) return;
+      const topLeft = this._map.latLngToLayerPoint(imageBounds.getNorthWest());
+      const bottomRight = this._map.latLngToLayerPoint(imageBounds.getSouthEast());
+      const size = bottomRight.subtract(topLeft);
+      watexCanvasBaseW = Math.max(1, size.x);
+      L.DomUtil.setPosition(watexCanvas, topLeft);
+      watexCanvas.style.width = `${watexCanvasBaseW}px`;
+      watexCanvas.style.height = `${Math.max(1, size.y)}px`;
+    },
+  });
+  const watexFilterLayer = new WatexFilterCanvasLayer();
+
+  function loadImgSimple(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error(`Failed to load ${src}`));
+      img.src = src;
+    });
+  }
+
+  function ensureWatexFilterData() {
+    if (watexScoreBuf && watexMaskBuf) return Promise.resolve(true);
+    if (!watexDataPromise) {
+      watexDataPromise = Promise.all([
+        loadImgSimple('./data/terrain3d_watex.png?v=20261208m10'),
+        loadImgSimple('./data/terrain3d_mask_ao.png?v=20261208m10'),
+      ])
+        .then(([watexImg, maskImg]) => {
+          const tmpC = document.createElement('canvas');
+          tmpC.width = WATEX_FILTER_W;
+          tmpC.height = WATEX_FILTER_H;
+          const tmpCtx = tmpC.getContext('2d', { willReadFrequently: true });
+
+          tmpCtx.clearRect(0, 0, WATEX_FILTER_W, WATEX_FILTER_H);
+          tmpCtx.drawImage(watexImg, 0, 0, WATEX_FILTER_W, WATEX_FILTER_H);
+          const wPx = tmpCtx.getImageData(0, 0, WATEX_FILTER_W, WATEX_FILTER_H).data;
+
+          tmpCtx.clearRect(0, 0, WATEX_FILTER_W, WATEX_FILTER_H);
+          tmpCtx.drawImage(maskImg, 0, 0, WATEX_FILTER_W, WATEX_FILTER_H);
+          const mPx = tmpCtx.getImageData(0, 0, WATEX_FILTER_W, WATEX_FILTER_H).data;
+
+          const total = WATEX_FILTER_W * WATEX_FILTER_H;
+          watexScoreBuf = new Uint8Array(total);
+          watexMaskBuf = new Uint8Array(total);
+          for (let i = 0; i < total; i += 1) {
+            const p = i * 4;
+            watexScoreBuf[i] = Math.round((wPx[p] / 255) * 100);
+            watexMaskBuf[i] = mPx[p];
+          }
+          return true;
+        })
+        .catch((err) => {
+          watexDataPromise = null;
+          console.warn('[HydroIntel] Failed to load WATEX filter buffers:', err);
+          return false;
+        });
+    }
+    return watexDataPromise;
+  }
+
+  function redrawWatexFilterCanvas() {
+    if (!watexScoreBuf || !watexMaskBuf) return;
+    const dst = watexImgData.data;
+    const total = WATEX_FILTER_W * WATEX_FILTER_H;
+    for (let i = 0; i < total; i += 1) {
+      const m = watexMaskBuf[i];
+      const s = watexScoreBuf[i];
+      const p = i * 4;
+      if (m < 60 || s < watexFilterMin || s > watexFilterMax) {
+        dst[p + 3] = 0;
+      } else {
+        const lp = s * 4;
+        dst[p] = watexLut[lp];
+        dst[p + 1] = watexLut[lp + 1];
+        dst[p + 2] = watexLut[lp + 2];
+        dst[p + 3] = Math.round((watexLut[lp + 3] * m) / 255);
+      }
+    }
+    watexCtx.putImageData(watexImgData, 0, 0);
+    watexCanvas.style.opacity = String(currentOpacity);
+  }
+
+  function syncWatexOverlayVisual() {
+    if (currentMode !== 'sat_targets') {
+      if (map.hasLayer(watexFilterLayer)) map.removeLayer(watexFilterLayer);
+      return;
+    }
+    const isFiltered = watexFilterMin > 0 || watexFilterMax < 100;
+    if (isFiltered && watexScoreBuf && watexMaskBuf) {
+      if (map.hasLayer(rasterOverlays.sat_targets)) {
+        map.removeLayer(rasterOverlays.sat_targets);
+      }
+      redrawWatexFilterCanvas();
+      if (!map.hasLayer(watexFilterLayer)) {
+        watexFilterLayer.addTo(map);
+      }
+    } else {
+      if (map.hasLayer(watexFilterLayer)) {
+        map.removeLayer(watexFilterLayer);
+      }
+      if (!map.hasLayer(rasterOverlays.sat_targets)) {
+        rasterOverlays.sat_targets.addTo(map);
+      }
+      rasterOverlays.sat_targets.setOpacity(currentOpacity);
+    }
   }
 
   // 3. Split-Screen Swipe Compare UI + Synchronized Clipping
@@ -2052,6 +2245,9 @@ export function createMapEngine(containerId, gridData, vectorsData, hydroMath, c
     currentMode = nextMode;
 
     // Remove all rasters first, then mount active raster(s) in overlayPane
+    if (map.hasLayer(watexFilterLayer)) {
+      map.removeLayer(watexFilterLayer);
+    }
     for (const overlay of Object.values(rasterOverlays)) {
       if (map.hasLayer(overlay)) {
         map.removeLayer(overlay);
@@ -2067,6 +2263,13 @@ export function createMapEngine(containerId, gridData, vectorsData, hydroMath, c
       rasterOverlays.yield.setOpacity(currentOpacity);
       updateCompareClip();
       requestAnimationFrame(updateCompareClip);
+    } else if (nextMode === 'sat_targets') {
+      stopZoomAnimSync();
+      compareOverlayEl.style.display = 'none';
+      ensureWatexFilterData().then((ok) => {
+        if (ok && currentMode === 'sat_targets') syncWatexOverlayVisual();
+      });
+      syncWatexOverlayVisual();
     } else {
       stopZoomAnimSync();
       compareOverlayEl.style.display = 'none';
@@ -2089,8 +2292,34 @@ export function createMapEngine(containerId, gridData, vectorsData, hydroMath, c
     for (const overlay of Object.values(rasterOverlays)) {
       overlay.setOpacity(currentOpacity);
     }
+    watexCanvas.style.opacity = String(currentOpacity);
     if (currentMode === 'compare') {
       updateCompareClip();
+    }
+  }
+
+  function setWatexFilter(minVal = 0, maxVal = 100) {
+    const lo = Math.max(0, Math.min(100, Math.round(Number(minVal) || 0)));
+    const hi = Math.max(lo, Math.min(100, Math.round(Number(maxVal ?? 100))));
+    watexFilterMin = lo;
+    watexFilterMax = hi;
+
+    for (const { marker, props } of targetRegistry.values()) {
+      const score = Number(props.target_score) || 0;
+      const match = score >= watexFilterMin && score <= watexFilterMax;
+      if (match) {
+        if (!targetsLayerGroup.hasLayer(marker)) targetsLayerGroup.addLayer(marker);
+      } else if (targetsLayerGroup.hasLayer(marker)) {
+        targetsLayerGroup.removeLayer(marker);
+      }
+    }
+
+    if (lo > 0 || hi < 100) {
+      ensureWatexFilterData().then((ok) => {
+        if (ok) syncWatexOverlayVisual();
+      });
+    } else {
+      syncWatexOverlayVisual();
     }
   }
 
@@ -2440,6 +2669,7 @@ export function createMapEngine(containerId, gridData, vectorsData, hydroMath, c
   return {
     setMode,
     setOpacity,
+    setWatexFilter,
     setBasemap,
     setLayerVisibility,
     flyTo,

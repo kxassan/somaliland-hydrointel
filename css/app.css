@@ -979,6 +979,170 @@ body.mode-3d-active .leaflet-bottom.leaflet-right {
     height: 10px;
     border-radius: 999px;
     border: 1px solid rgba(255, 255, 255, 0.14);
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+}
+
+.legend-filter-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 5px;
+}
+
+.legend-filter-badge {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    padding: 2px 8px;
+    transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.legend-filter-badge.is-filtered {
+    color: #67e8f9;
+    border-color: rgba(6, 182, 212, 0.55);
+    background: rgba(6, 182, 212, 0.16);
+}
+
+.legend-filter-reset {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #93c5fd;
+    background: rgba(30, 58, 138, 0.28);
+    border: 1px solid rgba(96, 165, 250, 0.42);
+    border-radius: 999px;
+    padding: 2px 9px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.legend-filter-reset:hover {
+    background: rgba(56, 189, 248, 0.28);
+    color: #f8fafc;
+}
+
+.legend-slider-wrap {
+    position: relative;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    touch-action: none;
+}
+
+.legend-range-mask-left,
+.legend-range-mask-right {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: rgba(6, 11, 22, 0.78);
+    pointer-events: none;
+}
+
+.legend-range-mask-left {
+    left: 0;
+    border-radius: 999px 0 0 999px;
+}
+
+.legend-range-mask-right {
+    right: 0;
+    border-radius: 0 999px 999px 0;
+}
+
+.legend-range-input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 22px;
+    margin: 0;
+    background: transparent;
+    pointer-events: none;
+    -webkit-appearance: none;
+    appearance: none;
+    outline: none;
+}
+
+.legend-range-input::-webkit-slider-runnable-track {
+    height: 22px;
+    background: transparent;
+}
+
+.legend-range-input::-moz-range-track {
+    height: 22px;
+    background: transparent;
+}
+
+.legend-range-input::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    pointer-events: auto;
+    cursor: ew-resize;
+    width: 15px;
+    height: 15px;
+    margin-top: 3.5px;
+    border-radius: 50%;
+    background: #f8fafc;
+    border: 2px solid #06b6d4;
+    box-shadow: 0 0 0 2px rgba(6, 11, 22, 0.72), 0 2px 6px rgba(0, 0, 0, 0.55);
+    transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.legend-range-input::-moz-range-thumb {
+    pointer-events: auto;
+    cursor: ew-resize;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: #f8fafc;
+    border: 2px solid #06b6d4;
+    box-shadow: 0 0 0 2px rgba(6, 11, 22, 0.72), 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.legend-range-input:hover::-webkit-slider-thumb,
+.legend-range-input:focus-visible::-webkit-slider-thumb {
+    transform: scale(1.12);
+    border-color: #fde047;
+}
+
+.legend-tick-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    padding: 1px 4px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.legend-tick-btn:hover {
+    color: var(--text-primary);
+    background: rgba(148, 163, 184, 0.14);
+}
+
+.legend-tick-btn.is-active {
+    color: #67e8f9;
+    background: rgba(6, 182, 212, 0.16);
+    border-color: rgba(6, 182, 212, 0.45);
+}
+
+@media (pointer: coarse) {
+    .legend-range-input::-webkit-slider-thumb {
+        width: 20px;
+        height: 20px;
+        margin-top: 1px;
+    }
+    .legend-range-input::-moz-range-thumb {
+        width: 20px;
+        height: 20px;
+    }
 }
 
 .legend-ticks {
@@ -3275,7 +3439,8 @@ body.drawer-collapsed .leaflet-bottom.leaflet-right {
         padding: 7px 10px;
     }
 
-    .legend-ticks {
+    .legend-ticks,
+    .legend-tick-btn {
         font-size: 9px;
         gap: 4px;
     }
