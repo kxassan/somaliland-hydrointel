@@ -12,7 +12,7 @@ import {
   parseVesCSV,
   interpretVesCurve,
   simulatePumpingTest,
-} from './tier2-engine.js?v=20261208m10';
+} from './tier2-engine.js?v=20261208m11';
 
 const PRESET_TRANSECTS = {
   berbera_hawd: {
@@ -324,6 +324,13 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
   let current3dCam = 'all';
   let viewer3d = null;
   let viewer3dPromise = null;
+  let currentLegendMode = 'depth';
+  let legendFullTitle = 'Static Water Level (SWL)';
+  let legendShortTitle = 'SWL Depth';
+  let legendCollapsed = window.matchMedia('(max-width: 900px)').matches;
+  let userToggled3dPanel = false;
+  let focusModeActive = false;
+  let savedFocusStates = null;
 
   // Cached DOM references
   const dom = {
@@ -331,6 +338,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     commandBar: document.querySelector('.command-bar'),
     drawer: document.getElementById('intel-drawer'),
     btnToggleDrawer: document.getElementById('btn-toggle-drawer'),
+    btnFocusMode: document.getElementById('btn-focus-mode'),
     mobilePeekBar: document.getElementById('mobile-peek-bar'),
     mobilePeekLocation: document.getElementById('mobile-peek-location'),
     mobilePeekMetrics: document.getElementById('mobile-peek-metrics'),
@@ -341,9 +349,15 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     tabPanels: [...document.querySelectorAll('.tab-panel')],
 
     // Command bar
+    searchCluster: document.getElementById('search-cluster'),
+    btnMobileSearch: document.getElementById('btn-mobile-search'),
     searchInput: document.getElementById('site-search'),
     searchClear: document.getElementById('search-clear'),
     searchResults: document.getElementById('search-results'),
+    btnMobileMode: document.getElementById('btn-mobile-mode'),
+    mobileModeIcon: document.getElementById('mobile-mode-icon'),
+    mobileModeLabel: document.getElementById('mobile-mode-label'),
+    modeSwitcherNav: document.getElementById('mode-switcher-nav'),
     modeButtons: [...document.querySelectorAll('.mode-btn')],
     satSubmodeCard: document.getElementById('sat-submode-card'),
     submodeButtons: [...document.querySelectorAll('.submode-btn[data-mode]')],
@@ -355,6 +369,16 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     actionGeojson: document.getElementById('action-export-geojson'),
     actionCsv: document.getElementById('action-export-csv'),
     actionCopyLink: document.getElementById('action-copy-link'),
+    mobileToolsDropdown: document.getElementById('mobile-tools-dropdown'),
+    btnMobileTools: document.getElementById('btn-mobile-tools'),
+    mobileToolsMenu: document.getElementById('mobile-tools-menu'),
+    mobileActionControls: document.getElementById('mobile-action-controls'),
+    mobileActionTransect: document.getElementById('mobile-action-transect'),
+    mobileActionMethodology: document.getElementById('mobile-action-methodology'),
+    mobileActionPrint: document.getElementById('mobile-action-print'),
+    mobileActionGeojson: document.getElementById('mobile-action-geojson'),
+    mobileActionCsv: document.getElementById('mobile-action-csv'),
+    mobileActionCopy: document.getElementById('mobile-action-copy'),
 
     // Map HUDs & 3D Stage
     basemapButtons: [...document.querySelectorAll('.pill-btn[data-basemap]')],
@@ -382,6 +406,10 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     opacityValue: document.getElementById('opacity-value'),
     transectHintBanner: document.getElementById('transect-hint-banner'),
     btnCancelTransect: document.getElementById('btn-cancel-transect'),
+    legendCard: document.getElementById('legend-card'),
+    btnToggleLegend: document.getElementById('btn-toggle-legend'),
+    legendMiniSwatch: document.getElementById('legend-mini-swatch'),
+    legendMiniBadge: document.getElementById('legend-mini-badge'),
     legendTitle: document.getElementById('legend-title'),
     legendUnit: document.getElementById('legend-unit'),
     legendBars: document.getElementById('legend-bars'),
@@ -615,11 +643,115 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
   // 1. Mode UI & Continuous Colorbar Legend
   // =========================================================================
 
+  const LEGEND_META = {
+    depth: {
+      full: 'Static Water Level (SWL)',
+      short: 'SWL Depth',
+      swatch: 'linear-gradient(90deg, #06d6a0 0%, #00b4d8 28%, #f59e0b 55%, #8b5cf6 78%, #e11d48 100%)',
+    },
+    yield: {
+      full: 'Sustainable Borehole Yield',
+      short: 'Yield m³/d',
+      swatch: 'linear-gradient(90deg, #991b1b 0%, #ea580c 25%, #eab308 50%, #06b6d4 76%, #10b981 100%)',
+    },
+    compare: {
+      full: 'Split Compare: Depth vs. Yield',
+      short: 'SWL vs Yield',
+      swatch: 'linear-gradient(90deg, #06d6a0 0%, #00b4d8 48%, #eab308 52%, #10b981 100%)',
+    },
+    sat_targets: {
+      full: 'WATEX™ Exploration Target Score',
+      short: 'WATEX™',
+      swatch: 'linear-gradient(90deg, rgba(15,23,42,0.7) 0%, #f59e0b 45%, #06b6d4 65%, #10b981 82%, #fef08a 100%)',
+    },
+    sat_lband: {
+      full: 'ALOS-2 PALSAR L-Band (23.6 cm)',
+      short: 'ALOS L-Band',
+      swatch: 'linear-gradient(90deg, #0f172a 0%, #334155 25%, #0284c7 55%, #06d6a0 82%, #fde047 100%)',
+    },
+    sat_sar: {
+      full: 'Sentinel-1A SAR Structural Lineaments',
+      short: 'Sentinel SAR',
+      swatch: 'linear-gradient(90deg, #0f172a 0%, #334155 30%, #6366f1 60%, #c026d3 82%, #f0abfc 100%)',
+    },
+    sat_moisture: {
+      full: 'Dry-Season Moisture Persistence',
+      short: 'Moisture',
+      swatch: 'linear-gradient(90deg, rgba(120,113,108,0.5) 0%, #d97706 28%, #14b8a6 62%, #10b981 84%, #6ee7b7 100%)',
+    },
+    sat_thermal: {
+      full: 'Detrended Thermal Cooling Anomaly',
+      short: 'Thermal ΔT',
+      swatch: 'linear-gradient(90deg, #1d4ed8 0%, #06b6d4 28%, rgba(148,163,184,0.45) 50%, #f97316 74%, #dc2626 100%)',
+    },
+    recharge: {
+      full: 'Net Physical Recharge (mm/yr)',
+      short: 'Recharge',
+      swatch: 'linear-gradient(90deg, #78350f 0%, #d97706 28%, #0ea5e9 62%, #10b981 84%, #6ee7b7 100%)',
+    },
+    mag_anomaly: {
+      full: 'NOAA EMAG2v3 Crustal Magnetic (nT)',
+      short: 'Magnetic nT',
+      swatch: 'linear-gradient(90deg, #1d4ed8 0%, #0284c7 26%, #14b8a6 50%, #c026d3 78%, #f43f5e 100%)',
+    },
+    basement_depth: {
+      full: 'Depth to Crystalline Basement (m)',
+      short: 'Basement m',
+      swatch: 'linear-gradient(90deg, #e11d48 0%, #f59e0b 32%, #14b8a6 58%, #0ea5e9 78%, #4f46e5 100%)',
+    },
+    satellite: {
+      full: '3D Satellite & Subsurface Depth',
+      short: '3D Satellite',
+      swatch: 'linear-gradient(90deg, #10b981 0%, #84cc16 20%, #d97706 45%, #b45309 68%, #94a3b8 85%, #f8fafc 100%)',
+    },
+    elevation: {
+      full: '3D Terrain & Subsurface Depth',
+      short: '3D Relief',
+      swatch: 'linear-gradient(90deg, #10b981 0%, #84cc16 20%, #d97706 45%, #b45309 68%, #94a3b8 85%, #f8fafc 100%)',
+    },
+    gwpz: {
+      full: 'Groundwater Potential Zone (GWPZ)',
+      short: 'GWPZ Index',
+      swatch: 'linear-gradient(90deg, #dc2626 0%, #f97316 25%, #facc15 52%, #06b6d4 76%, #10b981 100%)',
+    },
+  };
+
+  function formatCompactWatexBadge() {
+    if (watexFilterMin <= 0 && watexFilterMax >= 100) return '';
+    if (watexFilterMax === 100) return `≥ ${watexFilterMin}`;
+    if (watexFilterMin === 0) return `≤ ${watexFilterMax}`;
+    return `${watexFilterMin}–${watexFilterMax}`;
+  }
+
+  function syncLegendTitle() {
+    if (dom.legendTitle) {
+      dom.legendTitle.textContent = legendCollapsed ? legendShortTitle : legendFullTitle;
+    }
+    if (dom.legendMiniBadge) {
+      const showMiniBadge = currentLegendMode === 'sat_targets' && (watexFilterMin > 0 || watexFilterMax < 100);
+      dom.legendMiniBadge.hidden = !showMiniBadge;
+      dom.legendMiniBadge.textContent = showMiniBadge ? formatCompactWatexBadge() : '';
+    }
+  }
+
+  function setLegendOpen(open) {
+    legendCollapsed = !open;
+    dom.legendCard?.classList.toggle('is-collapsed', legendCollapsed);
+    dom.btnToggleLegend?.setAttribute('aria-expanded', String(!legendCollapsed));
+    syncLegendTitle();
+  }
+
   function renderLegend(mode) {
     if (!dom.legendBars || !dom.legendTitle || !dom.legendUnit) return;
+    currentLegendMode = mode || 'gwpz';
+    const meta = LEGEND_META[currentLegendMode] || LEGEND_META.gwpz;
+    legendFullTitle = meta.full;
+    legendShortTitle = meta.short;
+    if (dom.legendMiniSwatch) {
+      dom.legendMiniSwatch.style.background = meta.swatch;
+    }
 
     if (mode === 'depth') {
-      dom.legendTitle.textContent = 'Static Water Level (SWL)';
       dom.legendUnit.textContent = 'm below ground';
       dom.legendBars.innerHTML = `
         <div>
@@ -630,7 +762,6 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
         </div>
       `;
     } else if (mode === 'yield') {
-      dom.legendTitle.textContent = 'Sustainable Borehole Yield';
       dom.legendUnit.textContent = 'm³/day (20h pump)';
       dom.legendBars.innerHTML = `
         <div>
@@ -641,7 +772,6 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
         </div>
       `;
     } else if (mode === 'compare') {
-      dom.legendTitle.textContent = 'Split Compare: Depth vs. Yield';
       dom.legendUnit.textContent = 'Left SWL | Right Yield';
       dom.legendBars.innerHTML = `
         <div>
@@ -656,7 +786,6 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
         </div>
       `;
     } else if (mode === 'sat_targets') {
-      dom.legendTitle.textContent = 'WATEX™ Exploration Target Score';
       dom.legendUnit.textContent = 'DEM-Corrected Multi-Sensor Index (0–100)';
       const isFiltered = watexFilterMin > 0 || watexFilterMax < 100;
       const badgeLabel = !isFiltered
@@ -725,7 +854,6 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
         });
       }
     } else if (mode === 'sat_lband') {
-      dom.legendTitle.textContent = 'ALOS-2 PALSAR L-Band (23.6 cm)';
       dom.legendUnit.textContent = 'Sub-Sand Radar Return';
       dom.legendBars.innerHTML = `
         <div>
@@ -736,7 +864,6 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
         </div>
       `;
     } else if (mode === 'sat_sar') {
-      dom.legendTitle.textContent = 'Sentinel-1A SAR Structural Lineaments';
       dom.legendUnit.textContent = 'Backscatter & Fracture Density';
       dom.legendBars.innerHTML = `
         <div>
@@ -747,7 +874,6 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
         </div>
       `;
     } else if (mode === 'sat_moisture') {
-      dom.legendTitle.textContent = 'Dry-Season Moisture Persistence';
       dom.legendUnit.textContent = 'Landsat-8 NDVI / NDMI';
       dom.legendBars.innerHTML = `
         <div>
@@ -758,7 +884,6 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
         </div>
       `;
     } else if (mode === 'sat_thermal') {
-      dom.legendTitle.textContent = 'Detrended Thermal Cooling Anomaly';
       dom.legendUnit.textContent = 'LST ΔT (°C vs. Elevation)';
       dom.legendBars.innerHTML = `
         <div>
@@ -769,7 +894,6 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
         </div>
       `;
     } else if (mode === 'recharge') {
-      dom.legendTitle.textContent = 'Net Physical Recharge (mm/yr)';
       dom.legendUnit.textContent = 'mm/yr (Water Balance)';
       dom.legendBars.innerHTML = `
         <div>
@@ -780,7 +904,6 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
         </div>
       `;
     } else if (mode === 'mag_anomaly') {
-      dom.legendTitle.textContent = 'NOAA EMAG2v3 Crustal Magnetic (nT)';
       dom.legendUnit.textContent = 'nT anomaly';
       dom.legendBars.innerHTML = `
         <div>
@@ -791,7 +914,6 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
         </div>
       `;
     } else if (mode === 'basement_depth') {
-      dom.legendTitle.textContent = 'Depth to Crystalline Basement (m)';
       dom.legendUnit.textContent = 'm below surface';
       dom.legendBars.innerHTML = `
         <div>
@@ -803,7 +925,6 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
       `;
     } else if (mode === 'satellite') {
       const contourNote = current3dContoursEnabled ? ` · ${current3dContourInterval}\u00A0m\u00A0Contours` : '';
-      dom.legendTitle.textContent = '3D Satellite & Subsurface Depth';
       dom.legendUnit.textContent = `Esri Imagery + COP-30 DEM${contourNote}`;
       dom.legendBars.innerHTML = `
         <div>
@@ -815,7 +936,6 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
       `;
     } else if (mode === 'elevation') {
       const contourNote = current3dContoursEnabled ? ` · ${current3dContourInterval}\u00A0m\u00A0Contours` : '';
-      dom.legendTitle.textContent = '3D Terrain & Subsurface Depth';
       dom.legendUnit.textContent = `0\u00A0m Coast — 2,460\u00A0m Shimbiris${contourNote}`;
       dom.legendBars.innerHTML = `
         <div>
@@ -826,7 +946,6 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
         </div>
       `;
     } else {
-      dom.legendTitle.textContent = 'Groundwater Potential Zone (GWPZ)';
       dom.legendUnit.textContent = 'Composite Index (0–100)';
       dom.legendBars.innerHTML = `
         <div>
@@ -837,6 +956,8 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
         </div>
       `;
     }
+
+    syncLegendTitle();
   }
 
   function setLayerChipUI(layerKey, active) {
@@ -965,6 +1086,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
             : `Filter: ${watexFilterMin}–${watexFilterMax}`;
     }
     if (resetBtn) resetBtn.hidden = !isFiltered;
+    syncLegendTitle();
 
     if (dom.legendBars) {
       const tickBtns = dom.legendBars.querySelectorAll('.legend-tick-btn[data-range]');
@@ -1000,7 +1122,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
   async function ensure3DViewer() {
     if (viewer3d) return viewer3d;
     if (!viewer3dPromise) {
-      viewer3dPromise = import('./elevation-3d.js?v=20261208m10')
+      viewer3dPromise = import('./elevation-3d.js?v=20261208m11')
         .then((mod) => {
           viewer3d = mod.createElevation3DViewer(dom.view3dCanvas, gridData, vectorsData, {
             onSelectPoint(lat, lng) {
@@ -1050,6 +1172,27 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     return viewer3dPromise;
   }
 
+  const MOBILE_MODE_META = {
+    depth: { label: 'Depth', icon: 'fa-arrow-down-short-wide' },
+    yield: { label: 'Quantity', icon: 'fa-droplet' },
+    compare: { label: 'Compare', icon: 'fa-table-columns' },
+    sat_targets: { label: 'Satellite', icon: 'fa-satellite' },
+    elevation_3d: { label: '3D Depth', icon: 'fa-cube' },
+  };
+
+  function syncMobileModeTrigger() {
+    const activeKey = is3dActive
+      ? 'elevation_3d'
+      : SAT_MODES.has(currentMode)
+        ? 'sat_targets'
+        : currentMode;
+    const meta = MOBILE_MODE_META[activeKey] || MOBILE_MODE_META.depth;
+    if (dom.mobileModeLabel) dom.mobileModeLabel.textContent = meta.label;
+    if (dom.mobileModeIcon) {
+      dom.mobileModeIcon.className = `fa-solid ${meta.icon}`;
+    }
+  }
+
   function sync3dButtonsUI() {
     for (const btn of dom.modeButtons) {
       const isMatch = is3dActive
@@ -1062,6 +1205,14 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
       dom.btnOpen3dView.classList.toggle('is-active', is3dActive);
       dom.btnOpen3dView.setAttribute('aria-pressed', String(is3dActive));
     }
+    syncMobileModeTrigger();
+  }
+
+  function set3dPanelOpen(open) {
+    const isOpen = Boolean(open);
+    if (dom.hud3dBody) dom.hud3dBody.hidden = !isOpen;
+    dom.hud3dPanel?.classList.toggle('is-collapsed', !isOpen);
+    dom.btn3dTogglePanel?.setAttribute('aria-expanded', String(isOpen));
   }
 
   function legendModeFor3dDrape(drape) {
@@ -1129,10 +1280,9 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     sync3dButtonsUI();
     renderLegend(legendModeFor3dDrape(current3dDrape));
 
-    // On phones, keep 3D control card compact initially so full 3D relief is immediately visible
-    if (window.matchMedia('(max-width: 900px)').matches && dom.hud3dBody && dom.btn3dTogglePanel) {
-      dom.hud3dBody.hidden = true;
-      dom.btn3dTogglePanel.setAttribute('aria-expanded', 'false');
+    // Keep 3D controls collapsed into a compact corner pill by default on both desktop & mobile
+    if (!userToggled3dPanel) {
+      set3dPanelOpen(false);
     }
 
     const v = await ensure3DViewer();
@@ -3165,10 +3315,80 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     dom.searchInput.setAttribute('aria-expanded', 'true');
   }
 
+  function setMobileModeMenuOpen(open) {
+    const isOpen = Boolean(open);
+    dom.modeSwitcherNav?.classList.toggle('is-open', isOpen);
+    dom.btnMobileMode?.setAttribute('aria-expanded', String(isOpen));
+  }
+
+  function setMobileSearchOpen(open) {
+    const isOpen = Boolean(open);
+    dom.searchCluster?.classList.toggle('is-open', isOpen);
+    dom.btnMobileSearch?.setAttribute('aria-expanded', String(isOpen));
+    if (isOpen) {
+      requestAnimationFrame(() => dom.searchInput?.focus());
+    } else if (dom.searchResults) {
+      dom.searchResults.hidden = true;
+      dom.searchInput?.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function setMobileToolsOpen(open) {
+    if (!dom.mobileToolsMenu || !dom.btnMobileTools) return;
+    const isOpen = Boolean(open);
+    dom.mobileToolsMenu.hidden = !isOpen;
+    dom.btnMobileTools.setAttribute('aria-expanded', String(isOpen));
+  }
+
+  function setExportMenuOpen(open) {
+    if (!dom.exportMenu || !dom.btnExport) return;
+    dom.exportMenu.hidden = !open;
+    dom.btnExport.setAttribute('aria-expanded', String(open));
+  }
+
+  function closeMobilePopovers(except = null) {
+    if (except !== 'mode') setMobileModeMenuOpen(false);
+    if (except !== 'search') setMobileSearchOpen(false);
+    if (except !== 'tools') setMobileToolsOpen(false);
+    if (except !== 'export') setExportMenuOpen(false);
+  }
+
+  function setFocusMode(active) {
+    const wantFocus = Boolean(active);
+    if (wantFocus === focusModeActive) return;
+    focusModeActive = wantFocus;
+
+    if (wantFocus) {
+      savedFocusStates = {
+        drawerOpen: !dom.drawer?.classList.contains('is-collapsed'),
+        legendOpen: !legendCollapsed,
+        hud3dOpen: Boolean(dom.hud3dBody && !dom.hud3dBody.hidden),
+      };
+      setDrawerOpen(false);
+      setLegendOpen(false);
+      if (is3dActive) set3dPanelOpen(false);
+    } else if (savedFocusStates) {
+      setDrawerOpen(savedFocusStates.drawerOpen);
+      setLegendOpen(savedFocusStates.legendOpen);
+      if (is3dActive) set3dPanelOpen(savedFocusStates.hud3dOpen);
+      savedFocusStates = null;
+    }
+
+    if (dom.btnFocusMode) {
+      dom.btnFocusMode.classList.toggle('is-active', focusModeActive);
+      dom.btnFocusMode.setAttribute('aria-pressed', String(focusModeActive));
+      const iconEl = dom.btnFocusMode.querySelector('i');
+      if (iconEl) {
+        iconEl.className = focusModeActive ? 'fa-solid fa-compress' : 'fa-solid fa-expand';
+      }
+    }
+  }
+
   function applySearchSelection(item) {
     if (!item) return;
     if (dom.searchResults) dom.searchResults.hidden = true;
     dom.searchInput?.setAttribute('aria-expanded', 'false');
+    setMobileSearchOpen(false);
 
     if (item.type === 'target' && item.target) {
       selectTarget(item.target);
@@ -3200,6 +3420,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     // Mode Switcher & Satellite Sub-Mode Pills
     for (const btn of dom.modeButtons) {
       btn.addEventListener('click', () => {
+        setMobileModeMenuOpen(false);
         const mode = btn.dataset.mode;
         if (mode === 'elevation_3d') {
           set3DMode(true);
@@ -3209,6 +3430,28 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
         mapEngine?.setMode?.(mode);
       });
     }
+
+    dom.btnMobileMode?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = !dom.modeSwitcherNav?.classList.contains('is-open');
+      closeMobilePopovers('mode');
+      setMobileModeMenuOpen(willOpen);
+    });
+
+    dom.btnMobileSearch?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = !dom.searchCluster?.classList.contains('is-open');
+      closeMobilePopovers('search');
+      setMobileSearchOpen(willOpen);
+    });
+
+    dom.btnToggleLegend?.addEventListener('click', () => {
+      setLegendOpen(legendCollapsed);
+    });
+
+    dom.btnFocusMode?.addEventListener('click', () => {
+      setFocusMode(!focusModeActive);
+    });
 
     dom.btnOpen3dView?.addEventListener('click', () => {
       set3DMode(true);
@@ -3224,9 +3467,8 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
 
     dom.btn3dTogglePanel?.addEventListener('click', () => {
       if (!dom.hud3dBody) return;
-      const nextOpen = dom.hud3dBody.hidden;
-      dom.hud3dBody.hidden = !nextOpen;
-      dom.btn3dTogglePanel.setAttribute('aria-expanded', String(nextOpen));
+      userToggled3dPanel = true;
+      set3dPanelOpen(dom.hud3dBody.hidden);
     });
 
     for (const btn of dom.drape3dButtons) {
@@ -3669,52 +3911,85 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
       applySearchSelection(searchItems[idx]);
     });
 
-    // Export Dropdown
-    function setExportMenuOpen(open) {
-      if (!dom.exportMenu || !dom.btnExport) return;
-      dom.exportMenu.hidden = !open;
-      dom.btnExport.setAttribute('aria-expanded', String(open));
-    }
-
+    // Export & Mobile Tools Dropdowns
     dom.btnExport?.addEventListener('click', (e) => {
       e.stopPropagation();
       const isHidden = dom.exportMenu?.hidden ?? true;
+      closeMobilePopovers('export');
       setExportMenuOpen(isHidden);
+    });
+
+    dom.btnMobileTools?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isHidden = dom.mobileToolsMenu?.hidden ?? true;
+      closeMobilePopovers('tools');
+      setMobileToolsOpen(isHidden);
     });
 
     function triggerPrint() {
       setExportMenuOpen(false);
+      setMobileToolsOpen(false);
       updatePrintDossier();
       window.print();
     }
 
-    dom.actionPrint?.addEventListener('click', triggerPrint);
-    dom.btnGeneratePdf?.addEventListener('click', triggerPrint);
-
-    dom.actionGeojson?.addEventListener('click', () => {
+    function exportGeojsonAction() {
       setExportMenuOpen(false);
+      setMobileToolsOpen(false);
       if (!hydroMath?.exportSiteGeoJSON) return;
       const geojson = hydroMath.exportSiteGeoJSON(currentSite, currentTransect);
       downloadTextFile('somaliland-site-dossier.geojson', geojson, 'application/geo+json');
       showToast('Exported site & transect GeoJSON', 'fa-draw-polygon');
-    });
+    }
 
-    dom.actionCsv?.addEventListener('click', () => {
+    function exportCsvAction() {
       setExportMenuOpen(false);
+      setMobileToolsOpen(false);
       if (!hydroMath?.exportBoreholesCSV) return;
       const csv = hydroMath.exportBoreholesCSV(boreholes);
       downloadTextFile('somaliland-boreholes-swalim.csv', csv, 'text/csv;charset=utf-8');
       showToast(`Exported ${boreholes.length} SWALIM boreholes CSV`, 'fa-table');
-    });
+    }
 
-    dom.actionCopyLink?.addEventListener('click', async () => {
+    async function copyPermalinkAction() {
       setExportMenuOpen(false);
+      setMobileToolsOpen(false);
       const url = window.location.href;
       try {
         await navigator.clipboard.writeText(url);
         showToast('Shareable site permalink copied to clipboard', 'fa-link');
       } catch {
         showToast('Permalink ready in browser address bar', 'fa-link');
+      }
+    }
+
+    dom.actionPrint?.addEventListener('click', triggerPrint);
+    dom.btnGeneratePdf?.addEventListener('click', triggerPrint);
+    dom.mobileActionPrint?.addEventListener('click', triggerPrint);
+
+    dom.actionGeojson?.addEventListener('click', exportGeojsonAction);
+    dom.mobileActionGeojson?.addEventListener('click', exportGeojsonAction);
+
+    dom.actionCsv?.addEventListener('click', exportCsvAction);
+    dom.mobileActionCsv?.addEventListener('click', exportCsvAction);
+
+    dom.actionCopyLink?.addEventListener('click', copyPermalinkAction);
+    dom.mobileActionCopy?.addEventListener('click', copyPermalinkAction);
+
+    dom.mobileActionControls?.addEventListener('click', () => {
+      setMobileToolsOpen(false);
+      setActiveTab('controls');
+    });
+
+    dom.mobileActionTransect?.addEventListener('click', () => {
+      setMobileToolsOpen(false);
+      toggleTransectDraw();
+    });
+
+    dom.mobileActionMethodology?.addEventListener('click', () => {
+      setMobileToolsOpen(false);
+      if (dom.methodologyDialog && !dom.methodologyDialog.open) {
+        dom.methodologyDialog.showModal();
       }
     });
 
@@ -3874,6 +4149,23 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
       if (dom.exportMenu && !dom.exportMenu.hidden && !e.target.closest('#export-dropdown')) {
         setExportMenuOpen(false);
       }
+      if (dom.mobileToolsMenu && !dom.mobileToolsMenu.hidden && !e.target.closest('#mobile-tools-dropdown')) {
+        setMobileToolsOpen(false);
+      }
+      if (
+        dom.modeSwitcherNav?.classList.contains('is-open') &&
+        !e.target.closest('#mode-switcher-nav') &&
+        !e.target.closest('#btn-mobile-mode')
+      ) {
+        setMobileModeMenuOpen(false);
+      }
+      if (
+        dom.searchCluster?.classList.contains('is-open') &&
+        !e.target.closest('#search-cluster') &&
+        !e.target.closest('#btn-mobile-search')
+      ) {
+        setMobileSearchOpen(false);
+      }
       if (dom.searchResults && !dom.searchResults.hidden && !e.target.closest('.search-cluster')) {
         dom.searchResults.hidden = true;
         dom.searchInput?.setAttribute('aria-expanded', 'false');
@@ -3883,7 +4175,12 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     document.addEventListener('keydown', (e) => {
       if (e.key === '/' && !e.target.matches('input, textarea, select')) {
         e.preventDefault();
-        dom.searchInput?.focus();
+        if (window.matchMedia('(max-width: 900px)').matches) {
+          closeMobilePopovers('search');
+          setMobileSearchOpen(true);
+        } else {
+          dom.searchInput?.focus();
+        }
       } else if (
         (e.key === 'm' || e.key === 'M') &&
         !e.metaKey && !e.ctrlKey && !e.altKey &&
@@ -3896,8 +4193,15 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
         } else {
           setActiveTab('controls');
         }
+      } else if (
+        (e.key === 'h' || e.key === 'H') &&
+        !e.metaKey && !e.ctrlKey && !e.altKey &&
+        !e.target.matches('input, textarea, select') &&
+        !e.target.isContentEditable
+      ) {
+        setFocusMode(!focusModeActive);
       } else if (e.key === 'Escape') {
-        setExportMenuOpen(false);
+        closeMobilePopovers();
         if (isDrawingTransect) {
           setTransectDrawingUI(false);
           mapEngine?.cancelTransectMode?.();
@@ -3912,6 +4216,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
   if (isMobileViewport) {
     setDrawerOpen(false);
   }
+  setLegendOpen(!isMobileViewport);
   setModeUI('depth');
   renderBoreholeTable();
   renderSatellitePanel();

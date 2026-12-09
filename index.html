@@ -23,7 +23,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 
     <!-- App Stylesheet -->
-    <link rel="stylesheet" href="./css/app.css?v=20261208m10">
+    <link rel="stylesheet" href="./css/app.css?v=20261208m11">
 
     <!-- Three.js ESM Import Map -->
     <script type="importmap">
@@ -51,19 +51,19 @@
         <!-- Full-bleed Interactive 3D Elevation & Subsurface Depth Stage -->
         <section id="view-3d-stage" class="view-3d-stage" aria-label="Interactive 3D Elevation and Subsurface Depth View" hidden>
             <div id="view-3d-canvas" class="view-3d-canvas"></div>
-            <div class="hud-3d-panel" id="hud-3d-panel">
-                <div class="hud-3d-header">
-                    <span class="hud-3d-title"><i class="fa-solid fa-cube" aria-hidden="true"></i> 3D Elevation &amp; Subsurface Depth</span>
-                    <div class="hud-3d-head-actions">
-                        <button type="button" id="btn-3d-toggle-panel" class="hud-3d-mini-btn" aria-expanded="true" aria-label="Toggle 3D controls">
-                            <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
-                        </button>
-                        <button type="button" id="btn-3d-exit" class="hud-3d-exit-btn" aria-label="Return to 2D Map">
-                            <i class="fa-solid fa-map" aria-hidden="true"></i> <span>2D Map</span>
-                        </button>
-                    </div>
+            <div class="hud-3d-panel is-collapsed" id="hud-3d-panel">
+                <div class="hud-3d-header" id="hud-3d-header">
+                    <button type="button" id="btn-3d-toggle-panel" class="hud-3d-title-toggle" aria-expanded="false" aria-controls="hud-3d-body" aria-label="Toggle 3D controls">
+                        <i class="fa-solid fa-cube" aria-hidden="true"></i>
+                        <span class="hud-3d-title-short">3D Controls</span>
+                        <span class="hud-3d-title-long">3D Elevation &amp; Depth</span>
+                        <i class="fa-solid fa-chevron-down hud-3d-chevron" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" id="btn-3d-exit" class="hud-3d-exit-btn" aria-label="Return to 2D Map">
+                        <i class="fa-solid fa-map" aria-hidden="true"></i> <span>2D</span><span class="hud-3d-exit-long"> Map</span>
+                    </button>
                 </div>
-                <div class="hud-3d-body" id="hud-3d-body">
+                <div class="hud-3d-body" id="hud-3d-body" hidden>
                     <div class="hud-3d-group">
                         <span class="hud-card-label">Surface Drape</span>
                         <div class="pill-group" role="group" aria-label="3D surface color mode">
@@ -164,7 +164,7 @@
             </div>
 
             <!-- Live Autocomplete Geospatial Search -->
-            <div class="search-cluster">
+            <div id="search-cluster" class="search-cluster">
                 <div class="search-input-wrap">
                     <i class="fa-solid fa-magnifying-glass search-icon" aria-hidden="true"></i>
                     <input
@@ -185,8 +185,15 @@
                 <div id="search-results" class="search-popover" role="listbox" aria-label="Geospatial search suggestions" hidden></div>
             </div>
 
+            <!-- Mobile Compact Mode Trigger (opens floating mode switcher) -->
+            <button type="button" id="btn-mobile-mode" class="mobile-only-btn mobile-mode-trigger" aria-haspopup="true" aria-expanded="false" aria-controls="mode-switcher-nav" aria-label="Switch visualization mode">
+                <i id="mobile-mode-icon" class="fa-solid fa-arrow-down-short-wide" aria-hidden="true"></i>
+                <span id="mobile-mode-label">Depth</span>
+                <i class="fa-solid fa-chevron-down chevron-sm" aria-hidden="true"></i>
+            </button>
+
             <!-- Mode Switcher Segmented Control -->
-            <nav class="mode-switcher" aria-label="Aquifer Visualization Mode">
+            <nav id="mode-switcher-nav" class="mode-switcher" aria-label="Aquifer Visualization Mode">
                 <button type="button" class="mode-btn is-active" data-mode="depth" aria-pressed="true">
                     <i class="fa-solid fa-arrow-down-short-wide" aria-hidden="true"></i>
                     <span>Depth (m)</span>
@@ -211,17 +218,21 @@
 
             <!-- Quick Actions -->
             <div class="actions-cluster">
-                <button id="btn-draw-transect" type="button" class="cmd-btn" aria-pressed="false" aria-label="Draw custom hydrogeological cross-section" title="Draw custom A → B hydrogeological cross-section on map">
+                <button id="btn-mobile-search" type="button" class="cmd-btn cmd-btn-icon mobile-only-btn" aria-expanded="false" aria-controls="search-cluster" aria-label="Search locations" title="Search locations">
+                    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                </button>
+
+                <button id="btn-draw-transect" type="button" class="cmd-btn desktop-only-btn" aria-pressed="false" aria-label="Draw custom hydrogeological cross-section" title="Draw custom A → B hydrogeological cross-section on map">
                     <i class="fa-solid fa-wave-square" aria-hidden="true"></i>
                     <span class="cmd-btn-label">Cross-Section Draw</span>
                 </button>
 
-                <button id="btn-methodology" type="button" class="cmd-btn" aria-label="View model calibration and methodology" title="View model calibration &amp; methodology">
+                <button id="btn-methodology" type="button" class="cmd-btn desktop-only-btn" aria-label="View model calibration and methodology" title="View model calibration &amp; methodology">
                     <i class="fa-solid fa-book-open" aria-hidden="true"></i>
                     <span class="cmd-btn-label">Methodology</span>
                 </button>
 
-                <div class="export-dropdown" id="export-dropdown">
+                <div class="export-dropdown desktop-only-btn" id="export-dropdown">
                     <button id="btn-export" type="button" class="cmd-btn cmd-btn-accent" aria-label="Export data and reports" aria-haspopup="menu" aria-expanded="false">
                         <i class="fa-solid fa-file-export" aria-hidden="true"></i>
                         <span class="cmd-btn-label">Export</span>
@@ -248,8 +259,49 @@
                     </div>
                 </div>
 
+                <div class="mobile-tools-dropdown mobile-only-btn" id="mobile-tools-dropdown">
+                    <button id="btn-mobile-tools" type="button" class="cmd-btn cmd-btn-icon" aria-haspopup="menu" aria-expanded="false" aria-controls="mobile-tools-menu" aria-label="Map tools and export" title="Map tools &amp; export">
+                        <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
+                    </button>
+                    <div id="mobile-tools-menu" class="dropdown-menu" role="menu" aria-label="Mobile tools and export" hidden>
+                        <button type="button" class="dropdown-item" role="menuitem" id="mobile-action-controls">
+                            <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+                            <span>Model &amp; Map Controls</span>
+                        </button>
+                        <button type="button" class="dropdown-item" role="menuitem" id="mobile-action-transect">
+                            <i class="fa-solid fa-wave-square" aria-hidden="true"></i>
+                            <span>Cross-Section Draw</span>
+                        </button>
+                        <button type="button" class="dropdown-item" role="menuitem" id="mobile-action-methodology">
+                            <i class="fa-solid fa-book-open" aria-hidden="true"></i>
+                            <span>Methodology</span>
+                        </button>
+                        <div class="dropdown-divider" role="separator"></div>
+                        <button type="button" class="dropdown-item" role="menuitem" id="mobile-action-print">
+                            <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
+                            <span>Print / PDF Dossier</span>
+                        </button>
+                        <button type="button" class="dropdown-item" role="menuitem" id="mobile-action-geojson">
+                            <i class="fa-solid fa-draw-polygon" aria-hidden="true"></i>
+                            <span>Export Site GeoJSON</span>
+                        </button>
+                        <button type="button" class="dropdown-item" role="menuitem" id="mobile-action-csv">
+                            <i class="fa-solid fa-table" aria-hidden="true"></i>
+                            <span>Export Boreholes CSV</span>
+                        </button>
+                        <button type="button" class="dropdown-item" role="menuitem" id="mobile-action-copy">
+                            <i class="fa-solid fa-link" aria-hidden="true"></i>
+                            <span>Copy Share Link</span>
+                        </button>
+                    </div>
+                </div>
+
+                <button id="btn-focus-mode" type="button" class="cmd-btn cmd-btn-icon desktop-only-btn" aria-pressed="false" aria-label="Toggle clean map view (H)" title="Toggle clean map view (H)">
+                    <i class="fa-solid fa-expand" aria-hidden="true"></i>
+                </button>
+
                 <button id="btn-toggle-drawer" type="button" class="cmd-btn cmd-btn-icon" aria-label="Toggle site intelligence drawer" aria-expanded="true" aria-controls="intel-drawer" title="Toggle Intelligence Drawer">
-                    <i class="fa-solid fa-sidebar-flip fa-table-list" aria-hidden="true"></i>
+                    <i class="fa-solid fa-table-list" aria-hidden="true"></i>
                 </button>
             </div>
         </header>
@@ -267,7 +319,12 @@
         <aside class="hud-bottom-left" aria-label="Legend and Live Cursor Telemetry">
             <div id="legend-card" class="hud-card legend-card">
                 <div class="legend-header">
-                    <span id="legend-title" class="legend-title">Static Water Level (m bgl)</span>
+                    <button type="button" id="btn-toggle-legend" class="legend-toggle-btn" aria-expanded="true" aria-controls="legend-bars" aria-label="Toggle legend and filter">
+                        <span id="legend-mini-swatch" class="legend-mini-swatch" aria-hidden="true"></span>
+                        <span id="legend-title" class="legend-title">Static Water Level (m bgl)</span>
+                        <span id="legend-mini-badge" class="legend-mini-badge mono-val" hidden></span>
+                        <i class="fa-solid fa-chevron-down legend-chevron" aria-hidden="true"></i>
+                    </button>
                     <span id="legend-unit" class="legend-unit mono-val">m below ground</span>
                 </div>
                 <div id="legend-bars" class="legend-bars">
@@ -1291,6 +1348,6 @@
         </footer>
     </section>
 
-    <script type="module" src="./js/main.js?v=20261208m10"></script>
+    <script type="module" src="./js/main.js?v=20261208m11"></script>
 </body>
 </html>

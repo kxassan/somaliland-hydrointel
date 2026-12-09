@@ -41,7 +41,7 @@ const RASTER_URLS = {
   depth: './data/rasters/depth_raster.png',
   yield: './data/rasters/yield_raster.png',
   gwpz: './data/rasters/gwpz_raster.png',
-  sat_targets: './data/rasters/sat_composite_raster.png?v=20261208m10',
+  sat_targets: './data/rasters/sat_composite_raster.png?v=20261208m11',
   sat_lband: './data/rasters/sat_lband_raster.png',
   sat_sar: './data/rasters/sat_sar_raster.png',
   sat_moisture: './data/rasters/sat_ndvi_ndmi_raster.png',
@@ -829,8 +829,8 @@ export function createMapEngine(containerId, gridData, vectorsData, hydroMath, c
     if (watexScoreBuf && watexMaskBuf) return Promise.resolve(true);
     if (!watexDataPromise) {
       watexDataPromise = Promise.all([
-        loadImgSimple('./data/terrain3d_watex.png?v=20261208m10'),
-        loadImgSimple('./data/terrain3d_mask_ao.png?v=20261208m10'),
+        loadImgSimple('./data/terrain3d_watex.png?v=20261208m11'),
+        loadImgSimple('./data/terrain3d_mask_ao.png?v=20261208m11'),
       ])
         .then(([watexImg, maskImg]) => {
           const tmpC = document.createElement('canvas');

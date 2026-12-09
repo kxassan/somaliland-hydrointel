@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-const ASSET_VERSION = '20261208m10';
+const ASSET_VERSION = '20261208m11';
 const DEM_URL = `./data/terrain3d_dem.png?v=${ASSET_VERSION}`;
 const MASK_AO_URL = `./data/terrain3d_mask_ao.png?v=${ASSET_VERSION}`;
 const SAT_URL = `./data/terrain3d_sat.jpg?v=${ASSET_VERSION}`;
