@@ -2623,7 +2623,7 @@ body.mode-3d-active .leaflet-bottom.leaflet-right {
 
 #yield-depth-canvas {
     width: 100%;
-    height: 205px;
+    height: 238px;
     display: block;
     cursor: crosshair;
     touch-action: none;
@@ -2693,6 +2693,70 @@ body.mode-3d-active .leaflet-bottom.leaflet-right {
 .yd-range {
     width: 100%;
     accent-color: var(--accent-cyan);
+}
+
+#yd-stratum-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    padding: 6px 9px;
+    margin-bottom: 8px;
+    border-radius: 8px;
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid var(--border-subtle);
+    min-width: 0;
+}
+
+.yd-stratum-lead {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 165px;
+}
+
+.yd-stratum-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+    background: #64748b;
+    border: 1px solid rgba(248, 250, 252, 0.45);
+    flex-shrink: 0;
+}
+
+#yd-stratum-name {
+    font-size: 11px;
+    font-weight: 600;
+    color: #f1f5f9;
+    line-height: 1.25;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.yd-ves-badge {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 9px;
+    font-weight: 600;
+    font-family: "JetBrains Mono", monospace;
+    color: #7dd3fc;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.yd-stratum-meta {
+    font-size: 10.5px;
+    color: #94a3b8;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .yd-stats-grid {
@@ -4143,6 +4207,16 @@ body.drawer-collapsed .leaflet-bottom.leaflet-right {
         margin-left: 0;
         width: 100%;
         justify-content: flex-end;
+    }
+
+    #yd-stratum-strip {
+        padding: 6px 8px;
+        gap: 4px 6px;
+    }
+
+    .yd-stratum-meta {
+        font-size: 10px;
+        white-space: normal;
     }
 
     .kpi-card,

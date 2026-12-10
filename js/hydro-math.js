@@ -109,69 +109,6 @@ function smoothstep01(t) {
   return x * x * (3 - 2 * x);
 }
 
-function normalizedSigmoid01(u, center = 0.55, steepness = 6.5) {
-  const sig = (x) => 1 / (1 + Math.exp(-steepness * (x - center)));
-  const s0 = sig(0);
-  const s1 = sig(1);
-  const denom = s1 - s0 || 1;
-  return clamp((sig(clamp(u, 0, 1)) - s0) / denom, 0, 1);
-}
-
-/**
- * Normalized formation-specific vertical permeability curve f(u) on [0, 1]
- * with exact boundary conditions f(0) = 0 and f(1) = 1.
- */
-function evaluateLithologyPenetration(lithCode, uRaw) {
-  const u = clamp(uRaw, 0, 1);
-  if (u <= 0) return 0;
-  if (u >= 1) return 1;
-
-  switch (lithCode) {
-    case 'ALLUV':
-    case 'GUBAN':
-      return Math.pow(u, 0.75);
-    case 'GD_BASIN':
-      return Math.pow(u, 1.18);
-    case 'AURADU':
-    case 'KARKAR':
-      return 0.85 * Math.pow(u, 1.38) + 0.15 * normalizedSigmoid01(u, 0.62, 7.5);
-    case 'VOLC_ART':
-      return 0.82 * normalizedSigmoid01(u, 0.55, 6.5) + 0.18 * u;
-    case 'TALEEX':
-      return Math.pow(u, 1.10);
-    case 'BASEMENT':
-      return Math.pow(u, 0.85);
-    default:
-      return u;
-  }
-}
-
-/**
- * Applies smooth top-of-aquifer submergence ramp over [0, uSub] into ~6-10% yield
- * and blends cleanly into the formation curve so f(0)=0, f(1)=1, and monotonicity holds.
- */
-function computePenetrationFactor(lithCode, uRaw, uSubRaw) {
-  const u = clamp(uRaw, 0, 1);
-  if (u <= 0) return 0;
-  if (u >= 1) return 1;
-
-  const uSub = clamp(uSubRaw, 0.03, 0.45);
-  const baseVal = evaluateLithologyPenetration(lithCode, u);
-  const baseAtSub = Math.max(0.005, evaluateLithologyPenetration(lithCode, uSub));
-  const mAtSub = clamp(0.092 / baseAtSub, 0.35, 1.0);
-  const blendEnd = clamp(Math.max(uSub + 0.16, uSub * 2.4), uSub + 0.08, 0.55);
-
-  let subMultiplier = 1;
-  if (u <= uSub) {
-    subMultiplier = mAtSub * Math.pow(u / uSub, 0.35);
-  } else if (u < blendEnd) {
-    const t = (u - uSub) / Math.max(0.01, blendEnd - uSub);
-    subMultiplier = mAtSub + (1 - mAtSub) * smoothstep01(t);
-  }
-
-  return clamp(baseVal * subMultiplier, 0, 1);
-}
-
 const LULC_NAMES = {
   10: 'Tree Cover',
   20: 'Shrubland',
@@ -1010,65 +947,808 @@ export function createHydroMath(gridData, vectorsData) {
     return Math.max(recommendedDepthM + 15, Math.round(rawBasement));
   }
 
-  function evaluateDepthYieldFactor({
-    lithCode,
-    depthM,
-    swlVal,
-    recommendedDepthM,
-    designSatSpan,
-    basementCapM,
-    uSub,
-  }) {
-    if (depthM <= swlVal) return 0;
+  function buildSubsurfaceProfile(site) {
+    const safeSite = resolveSafeSite(site);
+    const lithCode = safeSite.lithology?.code || 'PEDIMENT';
+    const swlM = roundTo(Math.max(0, Number(safeSite.swl) || 0), 1);
+    const recommendedDepthM = Math.max(
+      Math.round(swlM) + 2,
+      Math.round(Number(safeSite.drillDepth) || swlM + 15)
+    );
+    const basementCapM = resolveBasementCapM(safeSite, recommendedDepthM, lithCode);
+    const recYieldHr = roundTo(Math.max(0.2, Number(safeSite.yieldHr) || 0.2), 1);
+    const transmissivityM2Day =
+      toFiniteOrNull(safeSite.tier2?.transmissivityM2Day) || Math.max(2, recYieldHr * 5.2);
+    const lineamentDensity = clamp(toFiniteOrNull(safeSite.sat?.lineamentDensity) ?? 35, 0, 100);
+    const soilClayPct = clamp(toFiniteOrNull(safeSite.tier1?.soilClayPct) ?? 20, 0, 100);
+    const nearestVes = safeSite.tier2?.nearestVes || null;
 
-    const effectiveDepthM = Math.min(depthM, basementCapM);
-    if (effectiveDepthM <= swlVal) return 0;
+    const rawSpan = Math.max(80, recommendedDepthM * 1.45, recommendedDepthM + 25);
+    const maxDepthM = Math.min(550, Math.max(80, Math.ceil(rawSpan / 10) * 10));
+    const satSpan = Math.max(5, recommendedDepthM - swlM);
 
-    const satPenetrationM = effectiveDepthM - swlVal;
-    const u = satPenetrationM / designSatSpan;
+    const vesAnchored = Boolean(
+      nearestVes &&
+      Number.isFinite(Number(nearestVes.distKm)) &&
+      Number(nearestVes.distKm) <= 20 &&
+      Array.isArray(nearestVes.layers) &&
+      nearestVes.layers.length > 0
+    );
+    const vesCode = vesAnchored ? nearestVes.code || null : null;
+    const vesLayers = vesAnchored ? nearestVes.layers : [];
+    const vesAquiferLayer = vesAnchored
+      ? vesLayers.find(
+          (l, idx) =>
+            idx === 2 ||
+            /aquifer|karst|conduit|fracture|sandstone|lens|limestone|zone|corridor/i.test(
+              l?.label || ''
+            )
+        ) || vesLayers[Math.min(2, vesLayers.length - 1)]
+      : null;
+    const vesBasalLayer = vesAnchored ? vesLayers[vesLayers.length - 1] : null;
+    const vesCapLayer = vesAnchored && vesLayers.length > 1 ? vesLayers[1] : null;
 
-    if (u <= 1) {
-      return computePenetrationFactor(lithCode, u, uSub);
+    let wslM = swlM;
+    let isConfined = false;
+    const rawSpecs = [];
+
+    const pushSpec = (spec) => {
+      const top = roundTo(clamp(spec.topM, 0, maxDepthM), 1);
+      const bottom = roundTo(clamp(spec.bottomM, 0, maxDepthM), 1);
+      if (bottom <= top) return;
+      rawSpecs.push({ ...spec, topM: top, bottomM: bottom });
+    };
+
+    const atPct = (pct) => roundTo(swlM + satSpan * pct, 1);
+
+    switch (lithCode) {
+      case 'GD_BASIN': {
+        wslM = swlM;
+        isConfined = false;
+        const b1 = atPct(0.22);
+        const b2 = atPct(0.44);
+        const clayMult = clamp(1.15 - soilClayPct / 120, 0.65, 1.15);
+        pushSpec({
+          name: 'Vadose Alluvial Sand & Silt',
+          shortLabel: 'Vadose',
+          rockType: 'vadose',
+          topM: 0,
+          bottomM: swlM,
+          kRel: 0,
+          salinityFactor: 1.0,
+          color: '#475569',
+          isConfining: false,
+          isProductive: false,
+        });
+        pushSpec({
+          name: 'Upper Silty Alluvium',
+          shortLabel: 'Upper Silt',
+          rockType: 'alluvium',
+          topM: swlM,
+          bottomM: b1,
+          kRel: 0.85,
+          salinityFactor: 1.0,
+          color: '#38bdf8',
+          isConfining: false,
+          isProductive: true,
+        });
+        pushSpec({
+          name: 'Clay-Marl Interbed Aquitard',
+          shortLabel: 'Clay Aquitard',
+          rockType: 'aquitard',
+          topM: b1,
+          bottomM: b2,
+          kRel: roundTo(0.20 * clayMult, 3),
+          salinityFactor: 1.10,
+          color: '#d97706',
+          isConfining: false,
+          isProductive: true,
+        });
+        pushSpec({
+          name: 'Yesomma Sandstone Aquifer',
+          shortLabel: 'Yesomma Sst',
+          rockType: 'sandstone',
+          topM: b2,
+          bottomM: recommendedDepthM,
+          kRel: 1.85,
+          salinityFactor: 0.96,
+          color: '#10b981',
+          isConfining: false,
+          isProductive: true,
+          isMainAquifer: true,
+        });
+        pushSpec({
+          name: 'Consolidated Basal Sandstone / Marl',
+          shortLabel: 'Basal Marl',
+          rockType: 'bedrock',
+          topM: recommendedDepthM,
+          bottomM: maxDepthM,
+          kRel: 0.12,
+          salinityFactor: 1.08,
+          color: '#334155',
+          isConfining: false,
+          isProductive: false,
+          isBasal: true,
+        });
+        break;
+      }
+
+      case 'VOLC_ART': {
+        wslM = roundTo(swlM + satSpan * 0.28, 1);
+        isConfined = true;
+        pushSpec({
+          name: 'Weathered Basalt Regolith',
+          shortLabel: 'Regolith',
+          rockType: 'vadose',
+          topM: 0,
+          bottomM: swlM,
+          kRel: 0,
+          salinityFactor: 1.0,
+          color: '#475569',
+          isConfining: false,
+          isProductive: false,
+        });
+        pushSpec({
+          name: 'Trap Basalt Confining Caprock',
+          shortLabel: 'Trap Basalt',
+          rockType: 'caprock',
+          topM: swlM,
+          bottomM: wslM,
+          kRel: 0,
+          salinityFactor: 1.0,
+          color: '#7c3aed',
+          isConfining: true,
+          isProductive: false,
+        });
+        pushSpec({
+          name: 'Confined Sub-Basalt Sandy Limestone',
+          shortLabel: 'Sub-Basalt',
+          rockType: 'aquifer',
+          topM: wslM,
+          bottomM: recommendedDepthM,
+          kRel: 1.95,
+          salinityFactor: 0.98,
+          color: '#2dd4bf',
+          isConfining: false,
+          isProductive: true,
+          isMainAquifer: true,
+        });
+        pushSpec({
+          name: 'Compact Basal Aquiclude',
+          shortLabel: 'Basal Aquiclude',
+          rockType: 'bedrock',
+          topM: recommendedDepthM,
+          bottomM: maxDepthM,
+          kRel: 0.07,
+          salinityFactor: 1.06,
+          color: '#334155',
+          isConfining: false,
+          isProductive: false,
+          isBasal: true,
+        });
+        break;
+      }
+
+      case 'AURADU': {
+        wslM = roundTo(swlM + satSpan * 0.14, 1);
+        isConfined = true;
+        const b1 = atPct(0.52);
+        const b2 = atPct(0.90);
+        const karstK = roundTo(2.15 * (0.85 + 0.45 * (lineamentDensity / 100)), 3);
+        pushSpec({
+          name: 'Caliche & Vadose Auradu',
+          shortLabel: 'Vadose Auradu',
+          rockType: 'vadose',
+          topM: 0,
+          bottomM: swlM,
+          kRel: 0,
+          salinityFactor: 1.0,
+          color: '#475569',
+          isConfining: false,
+          isProductive: false,
+        });
+        pushSpec({
+          name: 'Tight Massive Upper Limestone',
+          shortLabel: 'Massive Cap',
+          rockType: 'caprock',
+          topM: swlM,
+          bottomM: wslM,
+          kRel: 0,
+          salinityFactor: 1.0,
+          color: '#64748b',
+          isConfining: true,
+          isProductive: false,
+        });
+        pushSpec({
+          name: 'Fractured Upper Carbonate',
+          shortLabel: 'Frac. Carbonate',
+          rockType: 'carbonate',
+          topM: wslM,
+          bottomM: b1,
+          kRel: 0.55,
+          salinityFactor: 1.0,
+          color: '#0891b2',
+          isConfining: false,
+          isProductive: true,
+        });
+        pushSpec({
+          name: 'Karstified Dissolution Conduits',
+          shortLabel: 'Karst Conduits',
+          rockType: 'karst',
+          topM: b1,
+          bottomM: b2,
+          kRel: karstK,
+          salinityFactor: 0.96,
+          color: '#22d3ee',
+          isConfining: false,
+          isProductive: true,
+          isMainAquifer: true,
+        });
+        pushSpec({
+          name: 'Lower Fractured Auradu',
+          shortLabel: 'Lower Auradu',
+          rockType: 'carbonate',
+          topM: b2,
+          bottomM: recommendedDepthM,
+          kRel: 0.65,
+          salinityFactor: 1.03,
+          color: '#06b6d4',
+          isConfining: false,
+          isProductive: true,
+        });
+        pushSpec({
+          name: 'Dense Basal Carbonate',
+          shortLabel: 'Basal Carbonate',
+          rockType: 'bedrock',
+          topM: recommendedDepthM,
+          bottomM: maxDepthM,
+          kRel: 0.08,
+          salinityFactor: 1.10,
+          color: '#334155',
+          isConfining: false,
+          isProductive: false,
+          isBasal: true,
+        });
+        break;
+      }
+
+      case 'KARKAR': {
+        wslM = roundTo(swlM + satSpan * 0.12, 1);
+        isConfined = true;
+        const b1 = atPct(0.54);
+        pushSpec({
+          name: 'Dry Hawd Sand & Vadose Karkar',
+          shortLabel: 'Vadose Karkar',
+          rockType: 'vadose',
+          topM: 0,
+          bottomM: swlM,
+          kRel: 0,
+          salinityFactor: 1.0,
+          color: '#475569',
+          isConfining: false,
+          isProductive: false,
+        });
+        pushSpec({
+          name: 'Tight Massive Carbonate Cap',
+          shortLabel: 'Tight Cap',
+          rockType: 'caprock',
+          topM: swlM,
+          bottomM: wslM,
+          kRel: 0,
+          salinityFactor: 1.0,
+          color: '#64748b',
+          isConfining: true,
+          isProductive: false,
+        });
+        pushSpec({
+          name: 'Moderately Fractured Karkar',
+          shortLabel: 'Upper Karkar',
+          rockType: 'carbonate',
+          topM: wslM,
+          bottomM: b1,
+          kRel: 0.50,
+          salinityFactor: 1.0,
+          color: '#d97706',
+          isConfining: false,
+          isProductive: true,
+        });
+        pushSpec({
+          name: 'Deep Karkar–Auradu Fracture Corridor',
+          shortLabel: 'Frac. Corridor',
+          rockType: 'karst',
+          topM: b1,
+          bottomM: recommendedDepthM,
+          kRel: 1.70,
+          salinityFactor: 1.02,
+          color: '#f59e0b',
+          isConfining: false,
+          isProductive: true,
+          isMainAquifer: true,
+        });
+        pushSpec({
+          name: 'Tight Lower Carbonate',
+          shortLabel: 'Lower Carbonate',
+          rockType: 'bedrock',
+          topM: recommendedDepthM,
+          bottomM: maxDepthM,
+          kRel: 0.09,
+          salinityFactor: 1.12,
+          color: '#334155',
+          isConfining: false,
+          isProductive: false,
+          isBasal: true,
+        });
+        break;
+      }
+
+      case 'TALEEX': {
+        wslM = roundTo(swlM + satSpan * 0.20, 1);
+        isConfined = true;
+        const b1 = atPct(0.72);
+        pushSpec({
+          name: 'Dry Gypsum Crust',
+          shortLabel: 'Gypsum Crust',
+          rockType: 'vadose',
+          topM: 0,
+          bottomM: swlM,
+          kRel: 0,
+          salinityFactor: 1.0,
+          color: '#475569',
+          isConfining: false,
+          isProductive: false,
+        });
+        pushSpec({
+          name: 'Impermeable Anhydrite-Gypsum Seal',
+          shortLabel: 'Anhydrite Seal',
+          rockType: 'caprock',
+          topM: swlM,
+          bottomM: wslM,
+          kRel: 0,
+          salinityFactor: 1.0,
+          color: '#78716c',
+          isConfining: true,
+          isProductive: false,
+        });
+        pushSpec({
+          name: 'Interbedded Dolomite & Gypsum',
+          shortLabel: 'Dolomite-Gypsum',
+          rockType: 'evaporite',
+          topM: wslM,
+          bottomM: b1,
+          kRel: 1.05,
+          salinityFactor: 1.12,
+          color: '#eab308',
+          isConfining: false,
+          isProductive: true,
+        });
+        pushSpec({
+          name: 'Lower Dolomitic Horizon',
+          shortLabel: 'Lower Dolomite',
+          rockType: 'carbonate',
+          topM: b1,
+          bottomM: recommendedDepthM,
+          kRel: 1.40,
+          salinityFactor: 1.24,
+          color: '#ca8a04',
+          isConfining: false,
+          isProductive: true,
+          isMainAquifer: true,
+        });
+        pushSpec({
+          name: 'Deep Evaporite Brine',
+          shortLabel: 'Evaporite Brine',
+          rockType: 'brine',
+          topM: recommendedDepthM,
+          bottomM: maxDepthM,
+          kRel: 0.08,
+          salinityFactor: 2.45,
+          color: '#dc2626',
+          isConfining: false,
+          isProductive: false,
+          isBasal: true,
+        });
+        break;
+      }
+
+      case 'GUBAN': {
+        wslM = swlM;
+        isConfined = false;
+        const b1 = atPct(0.65);
+        pushSpec({
+          name: 'Dry Coastal Aeolian Sand',
+          shortLabel: 'Coastal Sand',
+          rockType: 'vadose',
+          topM: 0,
+          bottomM: swlM,
+          kRel: 0,
+          salinityFactor: 1.0,
+          color: '#475569',
+          isConfining: false,
+          isProductive: false,
+        });
+        pushSpec({
+          name: 'Freshwater Coastal Alluvial Lens',
+          shortLabel: 'Fresh Lens',
+          rockType: 'alluvium',
+          topM: swlM,
+          bottomM: b1,
+          kRel: 1.55,
+          salinityFactor: 0.95,
+          color: '#0ea5e9',
+          isConfining: false,
+          isProductive: true,
+          isMainAquifer: true,
+        });
+        pushSpec({
+          name: 'Brackish Transition Sand-Clay',
+          shortLabel: 'Brackish Zone',
+          rockType: 'transition',
+          topM: b1,
+          bottomM: recommendedDepthM,
+          kRel: 0.60,
+          salinityFactor: 1.35,
+          color: '#f59e0b',
+          isConfining: false,
+          isProductive: true,
+        });
+        pushSpec({
+          name: 'Saline Sabkha / Seawater Wedge',
+          shortLabel: 'Saline Wedge',
+          rockType: 'brine',
+          topM: recommendedDepthM,
+          bottomM: maxDepthM,
+          kRel: 0.10,
+          salinityFactor: 3.40,
+          color: '#ef4444',
+          isConfining: false,
+          isProductive: false,
+          isBasal: true,
+        });
+        break;
+      }
+
+      case 'ALLUV': {
+        wslM = swlM;
+        isConfined = false;
+        const b1 = atPct(0.72);
+        pushSpec({
+          name: 'Dry Wadi Sand & Silt',
+          shortLabel: 'Wadi Sand',
+          rockType: 'vadose',
+          topM: 0,
+          bottomM: swlM,
+          kRel: 0,
+          salinityFactor: 1.0,
+          color: '#475569',
+          isConfining: false,
+          isProductive: false,
+        });
+        pushSpec({
+          name: 'Coarse Wadi Gravel Aquifer',
+          shortLabel: 'Wadi Gravel',
+          rockType: 'alluvium',
+          topM: swlM,
+          bottomM: b1,
+          kRel: 1.65,
+          salinityFactor: 0.98,
+          color: '#38bdf8',
+          isConfining: false,
+          isProductive: true,
+          isMainAquifer: true,
+        });
+        pushSpec({
+          name: 'Lower Silty Gravel',
+          shortLabel: 'Silty Gravel',
+          rockType: 'alluvium',
+          topM: b1,
+          bottomM: recommendedDepthM,
+          kRel: 0.65,
+          salinityFactor: 1.04,
+          color: '#0284c7',
+          isConfining: false,
+          isProductive: true,
+        });
+        pushSpec({
+          name: 'Tight Pediment / Bedrock',
+          shortLabel: 'Pediment Base',
+          rockType: 'bedrock',
+          topM: recommendedDepthM,
+          bottomM: maxDepthM,
+          kRel: 0.04,
+          salinityFactor: 1.10,
+          color: '#334155',
+          isConfining: false,
+          isProductive: false,
+          isBasal: true,
+        });
+        break;
+      }
+
+      case 'BASEMENT': {
+        wslM = swlM;
+        isConfined = false;
+        const b1 = atPct(0.48);
+        const shearK = roundTo(0.50 * (0.85 + 0.55 * (lineamentDensity / 100)), 3);
+        pushSpec({
+          name: 'Dry Granitic Regolith',
+          shortLabel: 'Regolith',
+          rockType: 'vadose',
+          topM: 0,
+          bottomM: swlM,
+          kRel: 0,
+          salinityFactor: 1.0,
+          color: '#475569',
+          isConfining: false,
+          isProductive: false,
+        });
+        pushSpec({
+          name: 'Weathered Saprock Fracture Zone',
+          shortLabel: 'Saprock Zone',
+          rockType: 'saprock',
+          topM: swlM,
+          bottomM: b1,
+          kRel: 1.65,
+          salinityFactor: 1.0,
+          color: '#f43f5e',
+          isConfining: false,
+          isProductive: true,
+          isMainAquifer: true,
+        });
+        pushSpec({
+          name: 'Deep Shear Fractures',
+          shortLabel: 'Shear Fractures',
+          rockType: 'fractured',
+          topM: b1,
+          bottomM: recommendedDepthM,
+          kRel: shearK,
+          salinityFactor: 1.04,
+          color: '#fb7185',
+          isConfining: false,
+          isProductive: true,
+        });
+        pushSpec({
+          name: 'Unfractured Precambrian Granite',
+          shortLabel: 'Granite Base',
+          rockType: 'bedrock',
+          topM: recommendedDepthM,
+          bottomM: maxDepthM,
+          kRel: 0.012,
+          salinityFactor: 1.08,
+          color: '#1e293b',
+          isConfining: false,
+          isProductive: false,
+          isBasal: true,
+        });
+        break;
+      }
+
+      default: {
+        wslM = swlM;
+        isConfined = false;
+        const b1 = atPct(0.62);
+        pushSpec({
+          name: 'Dry Pediment Loam & Gravel',
+          shortLabel: 'Vadose Pediment',
+          rockType: 'vadose',
+          topM: 0,
+          bottomM: swlM,
+          kRel: 0,
+          salinityFactor: 1.0,
+          color: '#475569',
+          isConfining: false,
+          isProductive: false,
+        });
+        pushSpec({
+          name: 'Weathered Pediment Aquifer',
+          shortLabel: 'Pediment Aq.',
+          rockType: 'alluvium',
+          topM: swlM,
+          bottomM: b1,
+          kRel: 1.35,
+          salinityFactor: 1.0,
+          color: '#38bdf8',
+          isConfining: false,
+          isProductive: true,
+          isMainAquifer: true,
+        });
+        pushSpec({
+          name: 'Semi-Consolidated Silty Gravel',
+          shortLabel: 'Silty Gravel',
+          rockType: 'transition',
+          topM: b1,
+          bottomM: recommendedDepthM,
+          kRel: 0.65,
+          salinityFactor: 1.05,
+          color: '#0284c7',
+          isConfining: false,
+          isProductive: true,
+        });
+        pushSpec({
+          name: 'Tight Bedrock Footwall',
+          shortLabel: 'Bedrock Base',
+          rockType: 'bedrock',
+          topM: recommendedDepthM,
+          bottomM: maxDepthM,
+          kRel: 0.05,
+          salinityFactor: 1.10,
+          color: '#334155',
+          isConfining: false,
+          isProductive: false,
+          isBasal: true,
+        });
+        break;
+      }
     }
 
-    const maxOverGain = MAX_OVER_DRILL_GAIN_BY_CODE[lithCode] ?? 0.06;
-    const overRatio = satPenetrationM / designSatSpan - 1;
-    return 1 + maxOverGain * (1 - Math.exp(-2.5 * overRatio));
+    // Split basal layer at basementCapM if basement lies above maxDepthM
+    const splitSpecs = [];
+    for (const spec of rawSpecs) {
+      if (
+        spec.isBasal &&
+        basementCapM > spec.topM &&
+        basementCapM < spec.bottomM
+      ) {
+        splitSpecs.push({
+          ...spec,
+          bottomM: roundTo(basementCapM, 1),
+        });
+        splitSpecs.push({
+          name: 'Crystalline Basement Cap (Impermeable)',
+          shortLabel: 'Basement Cap',
+          rockType: 'bedrock',
+          topM: roundTo(basementCapM, 1),
+          bottomM: spec.bottomM,
+          kRel: 0.012,
+          salinityFactor: spec.salinityFactor,
+          color: '#1e293b',
+          isConfining: false,
+          isProductive: false,
+          isBasal: true,
+          isPastBasement: true,
+        });
+      } else {
+        splitSpecs.push(spec);
+      }
+    }
+
+    // Exact transmissivity calibration over productive interval [wslM, recommendedDepthM]
+    let rawTRec = 0;
+    for (const spec of splitSpecs) {
+      const overlap = Math.max(
+        0,
+        Math.min(spec.bottomM, recommendedDepthM) - Math.max(spec.topM, wslM)
+      );
+      if (overlap > 0 && spec.kRel > 0) {
+        rawTRec += spec.kRel * overlap;
+      }
+    }
+    const kScale = transmissivityM2Day / Math.max(0.01, rawTRec);
+    const tinyBasementK = Math.min(0.015, 0.012 * kScale);
+
+    const layers = splitSpecs.map((spec) => {
+      let kMDay = spec.kRel * kScale;
+      if (spec.isPastBasement) {
+        kMDay = Math.min(kMDay, tinyBasementK);
+      }
+
+      let name = spec.name;
+      if (vesAnchored) {
+        if (spec.isMainAquifer && vesAquiferLayer?.label) {
+          const rhoStr = Number.isFinite(Number(vesAquiferLayer.rho_ohm_m))
+            ? ` · ${vesAquiferLayer.rho_ohm_m} Ω·m`
+            : '';
+          name = `${spec.name} [${vesAquiferLayer.label}${rhoStr}]`;
+        } else if (spec.isConfining && vesCapLayer?.label && !spec.isPastBasement) {
+          const rhoStr = Number.isFinite(Number(vesCapLayer.rho_ohm_m))
+            ? ` (${vesCapLayer.rho_ohm_m} Ω·m)`
+            : '';
+          name = `${spec.name}${rhoStr}`;
+        } else if (spec.isBasal && !spec.isPastBasement && vesBasalLayer?.label) {
+          const rhoStr = Number.isFinite(Number(vesBasalLayer.rho_ohm_m))
+            ? ` (${vesBasalLayer.rho_ohm_m} Ω·m)`
+            : '';
+          name = `${spec.name} [${vesBasalLayer.label}${rhoStr}]`;
+        }
+      }
+
+      return {
+        name,
+        shortLabel: spec.shortLabel,
+        rockType: spec.rockType,
+        topM: spec.topM,
+        bottomM: spec.bottomM,
+        kMDay,
+        salinityFactor: spec.salinityFactor,
+        color: spec.color,
+        isConfining: spec.isConfining,
+        isProductive: spec.isProductive,
+      };
+    });
+
+    return {
+      lithCode,
+      swlM,
+      wslM,
+      isConfined,
+      recommendedDepthM,
+      basementCapM,
+      maxDepthM,
+      satSpan,
+      transmissivityM2Day,
+      vesAnchored,
+      vesCode,
+      vesDistKm: vesAnchored ? roundTo(Number(nearestVes.distKm), 2) : null,
+      layers,
+    };
   }
 
-  function predictYieldAtDepth(site, targetDepthM) {
-    const safeSite = resolveSafeSite(site);
-    const swlM = roundTo(Math.max(0, Number(safeSite.swl) || 0), 1);
-    const recommendedDepthM = Math.max(Math.round(swlM) + 1, Math.round(Number(safeSite.drillDepth) || swlM + 15));
+  function integrateTransmissivity(layers, fromM, toM, capM = Infinity) {
+    const start = Math.max(0, fromM);
+    const end = Math.min(toM, capM);
+    if (end <= start) return { cumT: 0, flowSalWeighted: 0 };
+    let cumT = 0;
+    let flowSalWeighted = 0;
+    for (const layer of layers) {
+      const overlap = Math.max(0, Math.min(layer.bottomM, end) - Math.max(layer.topM, start));
+      if (overlap > 0 && layer.kMDay > 0) {
+        const dT = layer.kMDay * overlap;
+        cumT += dT;
+        flowSalWeighted += dT * (layer.salinityFactor ?? 1);
+      }
+    }
+    return { cumT, flowSalWeighted };
+  }
+
+  function findLayerAtDepth(layers, depthM) {
+    if (!layers.length) return null;
+    if (depthM <= layers[0].topM) return layers[0];
+    for (const layer of layers) {
+      if (depthM > layer.topM && depthM <= layer.bottomM) {
+        return layer;
+      }
+    }
+    return layers[layers.length - 1];
+  }
+
+  function predictYieldWithProfile(safeSite, profile, targetDepthM) {
+    const { swlM, wslM, isConfined, recommendedDepthM, basementCapM, lithCode, layers } = profile;
     const parsedDepth = toFiniteOrNull(targetDepthM);
-    const depthM = parsedDepth !== null ? Math.max(0, Math.round(parsedDepth)) : recommendedDepthM;
+    const depthM =
+      parsedDepth !== null
+        ? clamp(roundTo(parsedDepth, 1), 0, 2000)
+        : recommendedDepthM;
 
     const recYieldHr = roundTo(Math.max(0.2, Number(safeSite.yieldHr) || 0.2), 1);
     const recYieldDay = Math.round(Math.max(1, Number(safeSite.yieldDay) || recYieldHr * 20));
     const hrToDayRatio = recYieldHr > 0 ? recYieldDay / recYieldHr : 20;
 
-    const lithCode = safeSite.lithology?.code || 'PEDIMENT';
     const drillingCostPerM = Number(safeSite.lithology?.drilling_cost_per_m) || 175;
-    const basementCapM = resolveBasementCapM(safeSite, recommendedDepthM, lithCode);
     const baseTds = Math.round(clamp(Number(safeSite.tds) || 800, 100, 10000));
 
-    const designSatSpan = Math.max(1, recommendedDepthM - swlM);
-    const minSubmergence = clamp(designSatSpan * 0.15, 3, 8);
-    const uSub = minSubmergence / designSatSpan;
+    const prodSpan = Math.max(1, recommendedDepthM - wslM);
+    const minSubmergence = Math.min(
+      Math.max(0.5, prodSpan * 0.85),
+      clamp(prodSpan * 0.14, 3, 8)
+    );
 
     const estWellCostUsd = Math.round(depthM * (drillingCostPerM + 68));
     const recommendedWellCostUsd = Math.round(recommendedDepthM * (drillingCostPerM + 68));
     const costDeltaUsd = estWellCostUsd - recommendedWellCostUsd;
+    const currentLayer = findLayerAtDepth(layers, depthM);
 
     if (depthM <= swlM) {
-      const targetMinWet = Math.ceil(swlM + minSubmergence);
-      const deficitM = Math.max(0, Math.round(swlM - depthM));
+      const targetMinWet = Math.ceil(wslM + minSubmergence);
+      const deficitM = roundTo(Math.max(0, swlM - depthM), 1);
       return {
         depthM,
         swlM,
+        wslM,
+        isConfined,
         recommendedDepthM,
         basementCapM,
         lithCode,
+        currentLayer,
+        cumTransmissivityM2Day: 0,
         yieldHr: 0,
         yieldDay: 0,
         yieldP10Hr: 0,
@@ -1082,9 +1762,70 @@ export function createHydroMath(gridData, vectorsData) {
         recommendedWellCostUsd,
         costDeltaUsd,
         costPerM3Hr: null,
-        advisory: `Borehole terminates ${deficitM} m above the static water table (${swlM} m bgl) and yields 0 m³/hr; drill at least ${targetMinWet} m for pump submergence.`,
+        advisory: `Borehole terminates ${deficitM} m above the static water level (${swlM} m bgl) and yields 0 m³/hr; drill at least ${targetMinWet} m for pump submergence.`,
       };
     }
+
+    if (depthM <= wslM) {
+      const targetMinWet = Math.ceil(wslM + minSubmergence);
+      const capLeftM = roundTo(Math.max(0, wslM - depthM), 1);
+      return {
+        depthM,
+        swlM,
+        wslM,
+        isConfined,
+        recommendedDepthM,
+        basementCapM,
+        lithCode,
+        currentLayer,
+        cumTransmissivityM2Day: 0,
+        yieldHr: 0,
+        yieldDay: 0,
+        yieldP10Hr: 0,
+        yieldP90Hr: 0,
+        pctOfRecommended: 0,
+        status: 'dry',
+        zoneLabel: 'Dry · Confining Caprock',
+        estTdsMgL: baseTds,
+        salinityWarning: false,
+        estWellCostUsd,
+        recommendedWellCostUsd,
+        costDeltaUsd,
+        costPerM3Hr: null,
+        advisory: `Bit is inside ${currentLayer?.name || 'confining caprock'} below piezometric SWL (${swlM} m) and yields 0 m³/hr; drill ${capLeftM} m deeper past ${wslM} m (${targetMinWet} m total) to strike the confined aquifer.`,
+      };
+    }
+
+    const { cumT, flowSalWeighted } = integrateTransmissivity(layers, wslM, depthM, basementCapM);
+    const { cumT: recCumT, flowSalWeighted: recFlowSal } = integrateTransmissivity(
+      layers,
+      wslM,
+      recommendedDepthM,
+      basementCapM
+    );
+    const totalRecT = Math.max(0.01, recCumT || profile.transmissivityM2Day);
+    const recAvgSalFactor = recFlowSal > 0 ? recFlowSal / totalRecT : 1;
+
+    const basalLayer = layers.find((l) => l.topM >= recommendedDepthM) || layers[layers.length - 1];
+    const basalK = Math.max(0.01, basalLayer?.kMDay || 0.05);
+    const maxOverGain = MAX_OVER_DRILL_GAIN_BY_CODE[lithCode] ?? 0.06;
+
+    const evaluateFactorAt = (d) => {
+      if (d <= wslM) return 0;
+      const { cumT: cT } = integrateTransmissivity(layers, wslM, d, basementCapM);
+      if (d <= recommendedDepthM) {
+        const normT = cT / totalRecT;
+        const headEff = smoothstep01((d - wslM) / Math.max(0.5, minSubmergence));
+        return normT * headEff;
+      }
+      const extraT = Math.max(0, cT - totalRecT);
+      const refBasalT = Math.max(0.01, basalK * profile.satSpan);
+      const extraTRatio = extraT / refBasalT;
+      return 1 + maxOverGain * (1 - Math.exp(-2.5 * extraTRatio));
+    };
+
+    const rawFactor = evaluateFactorAt(depthM);
+    const rawYieldHr = depthM === recommendedDepthM ? recYieldHr : recYieldHr * rawFactor;
 
     let yieldHr;
     let yieldDay;
@@ -1095,21 +1836,12 @@ export function createHydroMath(gridData, vectorsData) {
       yieldDay = recYieldDay;
       pctOfRecommended = 100;
     } else {
-      const factor = evaluateDepthYieldFactor({
-        lithCode,
-        depthM,
-        swlVal: swlM,
-        recommendedDepthM,
-        designSatSpan,
-        basementCapM,
-        uSub,
-      });
-      yieldHr = roundTo(Math.max(0.1, recYieldHr * factor), 1);
-      yieldDay = Math.max(1, Math.round(yieldHr * hrToDayRatio));
+      yieldHr = roundTo(Math.max(0, rawYieldHr), 1);
+      yieldDay = yieldHr > 0 ? Math.max(1, Math.round(yieldHr * hrToDayRatio)) : 0;
       pctOfRecommended = Math.round((yieldHr / Math.max(0.1, recYieldHr)) * 100);
     }
 
-    // P10/P90 uncertainty band: shifted SWL + lithology hydraulic spread (±14–22%)
+    // Cliff-free P10/P90 uncertainty envelope (0 at <= wslM, smooth taper over [wslM, wslM + rampM])
     const swlP10 = Number.isFinite(Number(safeSite.swlP10))
       ? Number(safeSite.swlP10)
       : Math.max(2, roundTo(swlM * 0.85, 1));
@@ -1117,40 +1849,34 @@ export function createHydroMath(gridData, vectorsData) {
       ? Math.max(swlM, Number(safeSite.swlP90))
       : roundTo(swlM * 1.15, 1);
     const spread = YIELD_SPREAD_BY_CODE[lithCode] ?? 0.18;
+    const rampM = clamp(prodSpan * 0.22, 6, 18);
+    const bandTaper = smoothstep01((depthM - wslM) / Math.max(1, rampM));
 
-    const factorP10 = evaluateDepthYieldFactor({
-      lithCode,
-      depthM,
-      swlVal: swlP90,
-      recommendedDepthM,
-      designSatSpan,
-      basementCapM,
-      uSub,
-    });
-    const factorP90 = evaluateDepthYieldFactor({
-      lithCode,
-      depthM,
-      swlVal: swlP10,
-      recommendedDepthM,
-      designSatSpan,
-      basementCapM,
-      uSub,
-    });
+    const p10ShiftM = Math.min(Math.max(0, swlP90 - swlM), prodSpan * 0.35);
+    const factorP10 = depthM > wslM + p10ShiftM ? evaluateFactorAt(depthM - p10ShiftM) : 0;
+    const rawP10Hr = factorP10 > 0 ? recYieldHr * factorP10 * (1 - spread * bandTaper) : 0;
 
-    const rawP10Hr = factorP10 > 0 ? recYieldHr * factorP10 * (1 - spread) : 0;
-    const rawP90Hr = recYieldHr * Math.max(factorP90, 0.05) * (1 + spread);
+    const p90BonusM = Math.max(0, swlM - swlP10) * 0.45 * bandTaper;
+    const factorP90 = evaluateFactorAt(depthM + p90BonusM);
+    const rawP90Hr = recYieldHr * Math.max(rawFactor, factorP90) * (1 + spread * bandTaper);
+
     const yieldP10Hr = Math.min(yieldHr, roundTo(Math.max(0, rawP10Hr), 1));
-    const yieldP90Hr = Math.max(yieldHr, roundTo(rawP90Hr, 1));
+    const yieldP90Hr = Math.max(yieldHr, roundTo(Math.max(0, rawP90Hr), 1));
 
-    // Depth-dependent salinity (upconing / evaporite brine when over-drilling)
-    let estTdsMgL = baseTds;
+    // Flow-weighted salinity across penetrated intervals + over-drill brine escalation
+    const curAvgSalFactor = cumT > 0 ? flowSalWeighted / cumT : recAvgSalFactor;
+    const flowSalRatio = curAvgSalFactor / Math.max(0.1, recAvgSalFactor);
+    let salGain = 0;
     if (depthM > recommendedDepthM) {
       const overDepthRatio = (depthM - recommendedDepthM) / Math.max(20, recommendedDepthM * 0.45);
       const maxSalGain = MAX_SALINITY_GAIN_BY_CODE[lithCode] ?? 0.06;
       const steepness = lithCode === 'GUBAN' || lithCode === 'TALEEX' ? 1.9 : 1.4;
-      const salGain = maxSalGain * (1 - Math.exp(-steepness * overDepthRatio));
-      estTdsMgL = Math.round(baseTds * (1 + salGain));
+      salGain = maxSalGain * (1 - Math.exp(-steepness * overDepthRatio));
     }
+    const estTdsMgL =
+      depthM === recommendedDepthM
+        ? baseTds
+        : Math.round(clamp(baseTds * flowSalRatio * (1 + salGain), 100, 15000));
 
     const isOverDrilling = depthM > recommendedDepthM;
     const tdsIncreasePct = baseTds > 0 ? (estTdsMgL - baseTds) / baseTds : 0;
@@ -1163,7 +1889,7 @@ export function createHydroMath(gridData, vectorsData) {
 
     let status;
     let zoneLabel;
-    if (depthM < swlM + minSubmergence) {
+    if (depthM < wslM + minSubmergence) {
       status = 'marginal';
       zoneLabel = 'Dry-Run Risk';
     } else if (salinityWarning) {
@@ -1186,8 +1912,8 @@ export function createHydroMath(gridData, vectorsData) {
     const costPerM3Hr = yieldHr > 0 ? Math.round(estWellCostUsd / yieldHr) : null;
     let advisory;
     if (status === 'marginal') {
-      const subM = roundTo(depthM - swlM, 1);
-      advisory = `Minimal ${subM} m saturated submergence risks pump dry-running during drawdown; extend to ${recommendedDepthM} m for full ${recYieldHr} m³/hr design yield.`;
+      const subM = roundTo(depthM - wslM, 1);
+      advisory = `Minimal ${subM} m aquifer penetration${isConfined ? ` below ${wslM} m first water strike` : ''} risks pump dry-running during drawdown; extend to ${recommendedDepthM} m for full ${recYieldHr} m³/hr design yield.`;
     } else if (status === 'risk') {
       const reason =
         lithCode === 'GUBAN'
@@ -1195,15 +1921,15 @@ export function createHydroMath(gridData, vectorsData) {
           : lithCode === 'TALEEX'
             ? 'evaporite brine dissolution'
             : 'WHO 1,500 mg/L potability threshold exceeded';
-      advisory = `Over-drilling ${depthM - recommendedDepthM} m past optimal elevates TDS to ~${formatInt(estTdsMgL)} mg/L (${reason}) for minimal extra yield.`;
+      advisory = `Over-drilling ${roundTo(depthM - recommendedDepthM, 1)} m past optimal elevates TDS to ~${formatInt(estTdsMgL)} mg/L (${reason}) for minimal extra yield.`;
     } else if (status === 'optimal') {
-      advisory = `Captures the full ${lithCode} target horizon at ${recommendedDepthM} m for ${yieldHr} m³/hr (${formatInt(yieldDay)} m³/day) at $${formatInt(costPerM3Hr)} per m³/hr unit CapEx.`;
+      advisory = `Captures full ${lithCode} target T = ${roundTo(cumT, 1)} m²/day at ${recommendedDepthM} m for ${yieldHr} m³/hr (${formatInt(yieldDay)} m³/day)${costPerM3Hr ? ` at $${formatInt(costPerM3Hr)} per m³/hr unit CapEx` : ''}.`;
     } else if (status === 'partial') {
       const savedUsd = Math.abs(costDeltaUsd);
       const untappedHr = roundTo(Math.max(0, recYieldHr - yieldHr), 1);
-      advisory = `Partial ${pctOfRecommended}% penetration yields ${yieldHr} m³/hr (${formatInt(yieldDay)} m³/day) and saves $${formatInt(savedUsd)} upfront, leaving ${untappedHr} m³/hr untapped.`;
+      advisory = `Partial ${pctOfRecommended}% penetration (${currentLayer?.shortLabel || lithCode}, T = ${roundTo(cumT, 1)} m²/day) yields ${yieldHr} m³/hr (${formatInt(yieldDay)} m³/day) and saves $${formatInt(savedUsd)} upfront, leaving ${untappedHr} m³/hr untapped.`;
     } else {
-      const extraDepthM = depthM - recommendedDepthM;
+      const extraDepthM = roundTo(depthM - recommendedDepthM, 1);
       const extraYieldHr = roundTo(Math.max(0, yieldHr - recYieldHr), 1);
       const capNote = depthM >= basementCapM ? ` (flattened at ${basementCapM} m basement cap)` : '';
       advisory = `Drilling ${extraDepthM} m beyond optimal adds $${formatInt(costDeltaUsd)} in well CapEx for only +${extraYieldHr} m³/hr diminishing gain${capNote}.`;
@@ -1212,9 +1938,13 @@ export function createHydroMath(gridData, vectorsData) {
     return {
       depthM,
       swlM,
+      wslM,
+      isConfined,
       recommendedDepthM,
       basementCapM,
       lithCode,
+      currentLayer,
+      cumTransmissivityM2Day: roundTo(cumT, 2),
       yieldHr,
       yieldDay,
       yieldP10Hr,
@@ -1232,34 +1962,55 @@ export function createHydroMath(gridData, vectorsData) {
     };
   }
 
-  function buildYieldDepthCurve(site, steps = 72) {
+  function predictYieldAtDepth(site, targetDepthM) {
     const safeSite = resolveSafeSite(site);
-    const swlM = roundTo(Math.max(0, Number(safeSite.swl) || 0), 1);
-    const recommendedDepthM = Math.max(Math.round(swlM) + 1, Math.round(Number(safeSite.drillDepth) || swlM + 15));
-    const recommendedYieldHr = roundTo(Math.max(0.2, Number(safeSite.yieldHr) || 0.2), 1);
-    const lithCode = safeSite.lithology?.code || 'PEDIMENT';
-    const basementCapM = resolveBasementCapM(safeSite, recommendedDepthM, lithCode);
+    const profile = buildSubsurfaceProfile(safeSite);
+    return predictYieldWithProfile(safeSite, profile, targetDepthM);
+  }
 
-    const rawSpan = Math.max(80, recommendedDepthM * 1.45, recommendedDepthM + 25);
-    const maxDepthM = Math.min(550, Math.max(80, Math.ceil(rawSpan / 10) * 10));
-    const count = clamp(Math.round(Number(steps) || 72), 16, 200);
+  function buildYieldDepthCurve(site, steps = 84) {
+    const safeSite = resolveSafeSite(site);
+    const profile = buildSubsurfaceProfile(safeSite);
+    const {
+      swlM,
+      wslM,
+      isConfined,
+      recommendedDepthM,
+      basementCapM,
+      maxDepthM,
+      lithCode,
+      transmissivityM2Day,
+      vesAnchored,
+      vesCode,
+      layers,
+    } = profile;
+    const recommendedYieldHr = roundTo(Math.max(0.2, Number(safeSite.yieldHr) || 0.2), 1);
+    const count = clamp(Math.round(Number(steps) || 84), 16, 200);
 
     const depthSet = new Set([
       0,
-      Math.max(0, Math.floor(swlM)),
-      Math.max(0, Math.round(swlM)),
-      Math.min(maxDepthM, Math.ceil(swlM)),
+      swlM,
+      wslM,
+      Math.min(maxDepthM, roundTo(wslM + 1, 1)),
+      Math.min(maxDepthM, roundTo(wslM + 2, 1)),
       recommendedDepthM,
       maxDepthM,
     ]);
+
+    for (const layer of layers) {
+      depthSet.add(roundTo(clamp(layer.topM, 0, maxDepthM), 1));
+      depthSet.add(roundTo(clamp(layer.bottomM, 0, maxDepthM), 1));
+    }
 
     for (let i = 0; i < count; i++) {
       const d = Math.round((i / (count - 1)) * maxDepthM);
       depthSet.add(clamp(d, 0, maxDepthM));
     }
 
-    const sortedDepths = [...depthSet].sort((a, b) => a - b);
-    const points = sortedDepths.map((d) => predictYieldAtDepth(safeSite, d));
+    const sortedDepths = [...depthSet]
+      .filter((d) => Number.isFinite(d) && d >= 0 && d <= maxDepthM)
+      .sort((a, b) => a - b);
+    const points = sortedDepths.map((d) => predictYieldWithProfile(safeSite, profile, d));
 
     let maxYieldHr = recommendedYieldHr;
     for (const pt of points) {
@@ -1268,22 +2019,29 @@ export function createHydroMath(gridData, vectorsData) {
     }
     maxYieldHr = roundTo(Math.max(1, maxYieldHr), 1);
 
+    const minWetM = Math.min(recommendedDepthM, Math.ceil(wslM) + 1);
     const milestoneDepths = [
-      Math.max(Math.round(swlM) + 1, Math.round(swlM + 0.5 * (recommendedDepthM - swlM))),
-      Math.max(Math.round(swlM) + 1, Math.round(swlM + 0.75 * (recommendedDepthM - swlM))),
+      Math.max(minWetM, Math.round(wslM + 0.5 * (recommendedDepthM - wslM))),
+      Math.max(minWetM, Math.round(wslM + 0.75 * (recommendedDepthM - wslM))),
       recommendedDepthM,
       Math.min(maxDepthM, Math.round(recommendedDepthM * 1.25)),
     ];
-    const milestones = milestoneDepths.map((d) => predictYieldAtDepth(safeSite, d));
+    const milestones = milestoneDepths.map((d) => predictYieldWithProfile(safeSite, profile, d));
 
     return {
       maxDepthM,
       maxYieldHr,
       swlM,
+      wslM,
+      isConfined,
       recommendedDepthM,
       recommendedYieldHr,
       basementCapM,
       lithCode,
+      transmissivityM2Day,
+      vesAnchored,
+      vesCode,
+      layers,
       points,
       milestones,
     };
@@ -1312,6 +2070,12 @@ export function createHydroMath(gridData, vectorsData) {
       if (pred.yieldHr <= 0) {
         const dryDrillCostUsd = Math.round(pred.depthM * drillingCostPerM);
         const surveyCostUsd = 2800;
+        const viabilityLabel =
+          pred.zoneLabel === 'Dry · Confining Caprock'
+            ? 'Dry Borehole (Confining Caprock)'
+            : pred.depthM > pred.wslM
+              ? 'Dry Borehole (Insufficient Submergence)'
+              : 'Dry Borehole (Above SWL)';
         return {
           isDry: true,
           isCustomDepth: true,
@@ -1332,7 +2096,7 @@ export function createHydroMath(gridData, vectorsData) {
           lcowPerM3: null,
           annualTankerSavingsUsd: 0,
           paybackMonths: 999,
-          viabilityLabel: 'Dry Borehole (Above SWL)',
+          viabilityLabel,
           depthStatus: pred.status,
         };
       }
@@ -1634,6 +2398,7 @@ export function createHydroMath(gridData, vectorsData) {
     const features = [];
 
     if (site && Number.isFinite(site.lat) && Number.isFinite(site.lng)) {
+      const curve = site.inBounds ? buildYieldDepthCurve(site) : null;
       features.push({
         type: 'Feature',
         geometry: {
@@ -1707,7 +2472,11 @@ export function createHydroMath(gridData, vectorsData) {
           tier2_nearest_ves_dist_km: site.tier2?.nearestVes?.distKm ?? null,
           tier2_deep_basin_role: site.tier2?.deepBasinRole ?? null,
           tier2_custom_calibrated: site.tier2?.customCalibrated ?? false,
-          yield_vs_depth_milestones: site.inBounds ? buildYieldDepthCurve(site).milestones : [],
+          first_water_strike_m: curve ? curve.wslM : null,
+          is_confined_aquifer: curve ? curve.isConfined : null,
+          ves_anchored: curve ? curve.vesAnchored : false,
+          subsurface_layers: curve ? curve.layers : [],
+          yield_vs_depth_milestones: curve ? curve.milestones : [],
         },
       });
     }
@@ -1878,6 +2647,7 @@ export function createHydroMath(gridData, vectorsData) {
     inBounds,
     samplePoint,
     sampleTransect,
+    buildSubsurfaceProfile,
     predictYieldAtDepth,
     buildYieldDepthCurve,
     calculateEconomics,

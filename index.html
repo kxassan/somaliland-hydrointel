@@ -23,7 +23,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 
     <!-- App Stylesheet -->
-    <link rel="stylesheet" href="./css/app.css?v=20261210d1">
+    <link rel="stylesheet" href="./css/app.css?v=20261210d2">
 
     <!-- Three.js ESM Import Map -->
     <script type="importmap">
@@ -470,7 +470,14 @@
                                     <button type="button" id="btn-yd-apply-capex" class="mini-action-btn yd-btn-capex">Use in CapEx</button>
                                 </div>
                             </div>
-                            <input id="yd-depth-slider" type="range" min="0" max="300" step="5" value="180" class="econ-range yd-range" aria-label="Simulated drill depth in meters">
+                            <input id="yd-depth-slider" type="range" min="0" max="300" step="1" value="180" class="econ-range yd-range" aria-label="Simulated drill depth in meters">
+                        </div>
+                        <div id="yd-stratum-strip" class="yd-stratum-strip" aria-label="Active subsurface stratum at simulated drill depth">
+                            <div class="yd-stratum-lead">
+                                <span id="yd-stratum-dot" class="yd-stratum-dot"></span>
+                                <strong id="yd-stratum-name">--</strong>
+                            </div>
+                            <span id="yd-stratum-k" class="yd-stratum-meta mono-val">K -- m/d · T -- m²/d</span>
                         </div>
                         <div class="yd-stats-grid">
                             <div class="mini-stat">
@@ -1244,8 +1251,8 @@
                     </section>
 
                     <section class="method-section">
-                        <h3>8. Yield vs. Drill Depth Partial-Penetration Model</h3>
-                        <p>Borehole yield sensitivity from 0 m to maximum target depth models partial penetration below the Static Water Level (SWL) via normalized saturated penetration u = (z − SWL) / (z_rec − SWL) and a top-submergence ramp over min(8, max(3, 0.15·(z_rec − SWL))) m. Formation inflow follows lithology-calibrated exponents (ALLUV/GUBAN u^0.75, BASEMENT u^0.85, TALEEX u^1.10, GD_BASIN u^1.18, AURADU/KARKAR u^1.38 with karst weighting, and VOLC_ART sub-basalt sigmoid near u = 0.55). Over-drilling beyond z_rec follows an asymptotic gain 1 + Δ_max·(1 − exp(−2.5·overRatio)) capped at crystalline basement (+3% to +14% by lithology) while modeling coastal/evaporite TDS escalation (GUBAN up to +65%, TALEEX up to +38%); ±σ P10–P90 ribbons combine SWL_P90/SWL_P10 bounds with ±14–22% hydraulic spread.</p>
+                        <h3>8. Geology-Driven Layered Subsurface &amp; Yield vs. Drill Depth Model</h3>
+                        <p>Borehole yield sensitivity integrates site-specific subsurface stratigraphy T(z) = ∫ K(ζ) dζ across discrete lithologic layers calibrated so cumulative transmissivity from First Water Strike (WSL) to recommended depth z_rec matches site aquifer transmissivity, anchored by nearby Schlumberger VES geoelectric horizons when within range (≤20 km). Confined formations (Trap Basalt over VOLC_ART, Taleex anhydrite-gypsum seals, and tight Auradu/Karkar carbonate caps) enforce an impermeable caprock interval between piezometric SWL and WSL (WSL &gt; SWL) where yield stays strictly 0 m³/hr until breaching the confining unit. Below WSL, inflow ramps smoothly over top pump submergence without discontinuous jumps at SWL or WSL, integrates high-permeability karst or sandstone corridors to z_rec, and transitions to asymptotic diminishing returns capped at crystalline basement. Cliff-free P10–P90 envelopes taper uncertainty smoothly from WSL with shifted strike bounds, while flow-weighted TDS integrates layer salinity weights plus coastal seawater wedge or evaporite brine escalation upon over-drilling.</p>
                     </section>
                 </div>
 
@@ -1403,6 +1410,6 @@
         </footer>
     </section>
 
-    <script type="module" src="./js/main.js?v=20261210d1"></script>
+    <script type="module" src="./js/main.js?v=20261210d2"></script>
 </body>
 </html>

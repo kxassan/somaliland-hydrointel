@@ -455,6 +455,10 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     btnYdReset: document.getElementById('btn-yd-reset'),
     btnYdApplyCapex: document.getElementById('btn-yd-apply-capex'),
     ydDepthSlider: document.getElementById('yd-depth-slider'),
+    ydStratumStrip: document.getElementById('yd-stratum-strip'),
+    ydStratumDot: document.getElementById('yd-stratum-dot'),
+    ydStratumName: document.getElementById('yd-stratum-name'),
+    ydStratumK: document.getElementById('yd-stratum-k'),
     ydYieldHr: document.getElementById('yd-yield-hr'),
     ydYieldDay: document.getElementById('yd-yield-day'),
     ydPctOpt: document.getElementById('yd-pct-opt'),
@@ -1499,7 +1503,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     if (dom.printYieldDepthSensitivity) {
       const milestones =
         currentYieldDepthCurve?.milestones ||
-        hydroMath?.buildYieldDepthCurve?.(currentSite, 72)?.milestones ||
+        hydroMath?.buildYieldDepthCurve?.(currentSite, 84)?.milestones ||
         [];
       if (milestones.length) {
         const labels = ['~50% Sat', '~75% Sat', '100% Rec', '+25% Deep'];
@@ -1573,6 +1577,21 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     }
   }
 
+  function formatYdDepthLabel(depthM) {
+    const val = Math.round((Number(depthM) || 0) * 10) / 10;
+    return Number.isInteger(val) ? String(val) : val.toFixed(1);
+  }
+
+  function getContrastInkColor(hexColor) {
+    const hex = String(hexColor || '').replace('#', '').trim();
+    if (!/^[0-9a-f]{6}$/i.test(hex)) return '#f8fafc';
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return luminance > 0.58 ? '#060a14' : '#f8fafc';
+  }
+
   function drawYdPill(ctx, text, centerX, centerY, opts) {
     const {
       bg = 'rgba(15, 23, 42, 0.92)',
@@ -1618,7 +1637,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
 
     const rect = canvas.getBoundingClientRect();
     const cssWidth = rect.width > 40 ? rect.width : 330;
-    const cssHeight = rect.height > 40 ? rect.height : 205;
+    const cssHeight = rect.height > 40 ? rect.height : 238;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     canvas.width = Math.round(cssWidth * dpr);
@@ -1628,7 +1647,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const pad = { top: 24, right: 20, bottom: 30, left: 46 };
+    const pad = { top: 24, right: 20, bottom: 52, left: 46 };
     const plotW = Math.max(40, cssWidth - pad.left - pad.right);
     const plotH = Math.max(40, cssHeight - pad.top - pad.bottom);
 
@@ -1644,9 +1663,39 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     ctx.fillStyle = '#060a14';
     ctx.fillRect(0, 0, cssWidth, cssHeight);
 
-    // Shaded dry zone [0, swlM]
     const swlM = Number(curve.swlM) || 0;
+    const wslM = Number.isFinite(Number(curve.wslM)) ? Math.max(swlM, Number(curve.wslM)) : swlM;
+    const hasCaprock = wslM > swlM + 2;
     const xSwl = xOf(swlM);
+    const xWsl = xOf(wslM);
+    const layers = Array.isArray(curve.layers) ? curve.layers : [];
+
+    // Subtle translucent vertical background bands inside main plot for subsurface strata
+    for (const layer of layers) {
+      const lx0 = xOf(layer.topM);
+      const lx1 = xOf(layer.bottomM);
+      const lw = lx1 - lx0;
+      if (lw <= 0.4) continue;
+      if (layer.isProductive || layer.isConfining) {
+        ctx.save();
+        ctx.globalAlpha = layer.isConfining ? 0.05 : 0.08;
+        ctx.fillStyle = layer.color || '#38bdf8';
+        ctx.fillRect(lx0, pad.top, lw, plotH);
+        ctx.restore();
+      }
+      if (layer.topM > 0 && layer.topM < maxDepth) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(lx0, pad.top);
+        ctx.lineTo(lx0, pad.top + plotH);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Shaded Unsat. / Dry zone [0, swlM]
     const dryW = Math.max(0, xSwl - pad.left);
     if (dryW > 1) {
       ctx.fillStyle = 'rgba(244, 63, 94, 0.09)';
@@ -1654,11 +1703,31 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
       if (dryW >= 24) {
         ctx.save();
         ctx.font = '600 9.5px "Inter", sans-serif';
-        ctx.fillStyle = 'rgba(253, 164, 175, 0.58)';
+        ctx.fillStyle = 'rgba(253, 164, 175, 0.64)';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('Dry', pad.left + dryW / 2, pad.top + plotH * 0.55);
+        const dryText = dryW >= 68 ? 'Unsat. / Dry' : 'Dry';
+        ctx.fillText(dryText, pad.left + dryW / 2, pad.top + plotH * 0.55);
         ctx.restore();
+      }
+    }
+
+    // Shaded Confining Caprock zone [swlM, wslM] when WSL > SWL + 2
+    if (hasCaprock) {
+      const capW = Math.max(0, xWsl - xSwl);
+      if (capW > 1) {
+        ctx.fillStyle = 'rgba(100, 116, 139, 0.22)';
+        ctx.fillRect(xSwl, pad.top, capW, plotH);
+        if (capW >= 22) {
+          ctx.save();
+          ctx.font = '600 9px "Inter", sans-serif';
+          ctx.fillStyle = 'rgba(226, 232, 240, 0.72)';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const capText = capW >= 44 ? 'Caprock' : 'Cap';
+          ctx.fillText(capText, xSwl + capW / 2, pad.top + plotH * 0.55);
+          ctx.restore();
+        }
       }
     }
 
@@ -1698,12 +1767,54 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
       ctx.moveTo(x, pad.top);
       ctx.lineTo(x, pad.top + plotH);
       ctx.stroke();
-      ctx.fillText(`${d}m`, x, pad.top + plotH + 6);
+      ctx.fillText(`${d}m`, x, pad.top + plotH + 5);
     }
+
+    // Subsurface Geology Strip below X-axis ticks
+    const stripY = pad.top + plotH + 22;
+    const stripH = 20;
+    ctx.fillStyle = '#0b1220';
+    ctx.fillRect(pad.left, stripY, plotW, stripH);
+
+    for (const layer of layers) {
+      const lx0 = xOf(layer.topM);
+      const lx1 = xOf(layer.bottomM);
+      const lw = lx1 - lx0;
+      if (lw <= 0.2) continue;
+
+      ctx.fillStyle = layer.color || '#334155';
+      ctx.fillRect(lx0, stripY, lw, stripH);
+
+      if (lx0 > pad.left + 0.5) {
+        ctx.fillStyle = 'rgba(6, 10, 20, 0.8)';
+        ctx.fillRect(lx0 - 0.5, stripY, 1, stripH);
+      }
+
+      const shortLabel = String(layer.shortLabel || '').trim();
+      if (shortLabel) {
+        ctx.save();
+        ctx.font = '600 9px "JetBrains Mono", monospace';
+        const tw = ctx.measureText(shortLabel).width;
+        if (lw >= tw + 6) {
+          ctx.beginPath();
+          ctx.rect(lx0, stripY, lw, stripH);
+          ctx.clip();
+          ctx.fillStyle = getContrastInkColor(layer.color);
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(shortLabel, lx0 + lw / 2, stripY + stripH / 2 + 0.5);
+        }
+        ctx.restore();
+      }
+    }
+
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(pad.left + 0.5, stripY + 0.5, Math.max(1, plotW - 1), stripH - 1);
 
     const pts = curve.points;
 
-    // P10–P90 translucent confidence ribbon
+    // P10–P90 translucent confidence ribbon (continuous float depthM coordinates)
     ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
     ctx.beginPath();
     for (let i = 0; i < pts.length; i++) {
@@ -1762,6 +1873,19 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     ctx.stroke();
     ctx.restore();
 
+    // Optional dashed violet WSL (First Water Strike) line when confined caprock exists
+    if (hasCaprock) {
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = '#a855f7';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(xWsl, pad.top);
+      ctx.lineTo(xWsl, pad.top + plotH);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Dashed emerald Recommended Depth reference line + dot
     const recDepthM = Number(curve.recommendedDepthM) || 0;
     const recYieldHr = Number(curve.recommendedYieldHr) || 0;
@@ -1785,44 +1909,74 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     ctx.fill();
     ctx.stroke();
 
-    // Stagger SWL & Rec pills on shallow sites so they never overlap
-    const recText = `Rec ${Math.round(recDepthM)}m`;
-    const swlText = `SWL ${formatNum(swlM, 0)}m`;
-    ctx.save();
-    ctx.font = '600 9.5px "JetBrains Mono", monospace';
-    const recPillW = Math.ceil(ctx.measureText(recText).width + 10);
-    const swlPillW = Math.ceil(ctx.measureText(swlText).width + 10);
-    ctx.restore();
+    // Automatic non-colliding pill layout for Rec, SWL, and optional WSL
     const minPillX = pad.left + 2;
     const maxPillX = pad.left + plotW - 2;
-    const recLeft = clamp(xRec - recPillW / 2, minPillX, Math.max(minPillX, maxPillX - recPillW));
-    const swlLeft = clamp(xSwl - swlPillW / 2, minPillX, Math.max(minPillX, maxPillX - swlPillW));
-    const pillsOverlapHoriz = swlLeft < recLeft + recPillW + 4 && swlLeft + swlPillW + 4 > recLeft;
-    const swlNearRec = Math.abs(xSwl - xRec) < 58 || pillsOverlapHoriz;
-    const swlPillY = swlNearRec ? pad.top + plotH - 18 : pad.top + 10;
-    const recPillY = pad.top + 10;
+    const pillSpecs = [
+      {
+        text: `Rec ${Math.round(recDepthM)}m`,
+        anchorX: xRec,
+        bg: 'rgba(6, 78, 59, 0.92)',
+        border: 'rgba(16, 185, 129, 0.72)',
+        color: '#6ee7b7',
+      },
+      {
+        text: `SWL ${formatYdDepthLabel(swlM)}m`,
+        anchorX: xSwl,
+        bg: 'rgba(120, 53, 15, 0.92)',
+        border: 'rgba(245, 158, 11, 0.72)',
+        color: '#fcd34d',
+      },
+    ];
+    if (hasCaprock) {
+      pillSpecs.push({
+        text: `WSL ${formatYdDepthLabel(wslM)}m`,
+        anchorX: xWsl,
+        bg: 'rgba(88, 28, 135, 0.92)',
+        border: 'rgba(168, 85, 247, 0.78)',
+        color: '#e9d5ff',
+      });
+    }
 
-    drawYdPill(ctx, recText, xRec, recPillY, {
-      bg: 'rgba(6, 78, 59, 0.92)',
-      border: 'rgba(16, 185, 129, 0.72)',
-      color: '#6ee7b7',
-      minX: minPillX,
-      maxX: maxPillX,
-      minY: 2,
-      maxY: pad.top + plotH - 2,
-    });
+    const candidateLanes = [
+      pad.top + 10,
+      pad.top + plotH - 18,
+      pad.top + 29,
+      pad.top + plotH - 37,
+    ];
+    const placedPills = [];
 
-    drawYdPill(ctx, swlText, xSwl, swlPillY, {
-      bg: 'rgba(120, 53, 15, 0.9)',
-      border: 'rgba(245, 158, 11, 0.72)',
-      color: '#fcd34d',
-      minX: minPillX,
-      maxX: maxPillX,
-      minY: 2,
-      maxY: pad.top + plotH - 2,
-    });
+    ctx.save();
+    ctx.font = '600 9.5px "JetBrains Mono", monospace';
+    for (const spec of pillSpecs) {
+      const pillW = Math.ceil(ctx.measureText(spec.text).width + 10);
+      const pillLeft = clamp(spec.anchorX - pillW / 2, minPillX, Math.max(minPillX, maxPillX - pillW));
+      const pillRight = pillLeft + pillW;
 
-    // Interactive crosshair + active point + clamped callout pill
+      let chosenY = candidateLanes[0];
+      for (const laneY of candidateLanes) {
+        const collides = placedPills.some(
+          (p) => pillLeft < p.right + 4 && pillRight + 4 > p.left && Math.abs(laneY - p.y) < 18
+        );
+        if (!collides) {
+          chosenY = laneY;
+          break;
+        }
+      }
+      placedPills.push({ left: pillLeft, right: pillRight, y: chosenY });
+      drawYdPill(ctx, spec.text, spec.anchorX, chosenY, {
+        bg: spec.bg,
+        border: spec.border,
+        color: spec.color,
+        minX: minPillX,
+        maxX: maxPillX,
+        minY: 2,
+        maxY: pad.top + plotH - 2,
+      });
+    }
+    ctx.restore();
+
+    // Interactive crosshair + active point + collision-free callout pill
     const activeDepthM = selectedCustomDepthM !== null ? selectedCustomDepthM : recDepthM;
     const pred = hydroMath?.predictYieldAtDepth
       ? hydroMath.predictYieldAtDepth(currentSite, activeDepthM)
@@ -1864,11 +2018,31 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
       ctx.fill();
       ctx.stroke();
 
-      const calloutText = `${pred.depthM}m → ${formatNum(pred.yieldHr, 1)} m³/hr`;
-      let calloutY = yAct - 18 >= pad.top + 22 ? yAct - 18 : yAct + 18;
-      if (swlNearRec && Math.abs(calloutY - swlPillY) < 18 && Math.abs(xAct - xSwl) < 86) {
-        calloutY = pad.top + Math.round(plotH * 0.42);
+      const calloutText = `${formatYdDepthLabel(pred.depthM)}m → ${formatNum(pred.yieldHr, 1)} m³/hr`;
+      ctx.save();
+      ctx.font = '600 9.5px "JetBrains Mono", monospace';
+      const callW = Math.ceil(ctx.measureText(calloutText).width + 10);
+      ctx.restore();
+      const callLeft = clamp(xAct - callW / 2, pad.left + 3, Math.max(pad.left + 3, pad.left + plotW - 3 - callW));
+      const callRight = callLeft + callW;
+
+      const callCandidates = [
+        clamp(yAct - 18, pad.top + 10, pad.top + plotH - 10),
+        clamp(yAct + 18, pad.top + 10, pad.top + plotH - 10),
+        pad.top + Math.round(plotH * 0.44),
+        pad.top + Math.round(plotH * 0.64),
+      ];
+      let calloutY = callCandidates[0];
+      for (const cy of callCandidates) {
+        const collides = placedPills.some(
+          (p) => callLeft < p.right + 4 && callRight + 4 > p.left && Math.abs(cy - p.y) < 18
+        );
+        if (!collides) {
+          calloutY = cy;
+          break;
+        }
       }
+
       drawYdPill(ctx, calloutText, xAct, calloutY, {
         bg: 'rgba(15, 23, 42, 0.96)',
         border: actColor,
@@ -1888,15 +2062,49 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     const pred = hydroMath.predictYieldAtDepth(currentSite, targetDepthM);
 
     if (dom.ydDepthReadout) {
-      dom.ydDepthReadout.textContent = `${formatNum(pred.depthM)} m`;
+      dom.ydDepthReadout.textContent = `${formatYdDepthLabel(pred.depthM)} m`;
     }
     if (dom.ydDepthSlider) {
-      dom.ydDepthSlider.value = String(pred.depthM);
+      dom.ydDepthSlider.value = String(Math.round(pred.depthM));
     }
     if (dom.ydStatusBadge) {
       dom.ydStatusBadge.textContent = pred.zoneLabel || 'Recommended Optimal';
       dom.ydStatusBadge.className = `yd-status-badge yd-status-${pred.status || 'optimal'}`;
     }
+
+    const layers = Array.isArray(currentYieldDepthCurve.layers) ? currentYieldDepthCurve.layers : [];
+    const activeLayer =
+      pred.currentLayer ||
+      layers.find((l) => pred.depthM >= l.topM && pred.depthM <= l.bottomM) ||
+      layers[layers.length - 1] ||
+      null;
+
+    if (dom.ydStratumDot) {
+      dom.ydStratumDot.style.backgroundColor = activeLayer?.color || '#64748b';
+    }
+    if (dom.ydStratumName) {
+      const layerName = activeLayer?.name || `${pred.lithCode || 'Aquifer'} Stratum`;
+      if (currentYieldDepthCurve.vesAnchored) {
+        const rawVesCode = String(
+          currentYieldDepthCurve.vesCode || currentSite?.tier2?.nearestVes?.code || ''
+        ).trim();
+        const vesTag = rawVesCode
+          ? (/^VES[-_]/i.test(rawVesCode) ? rawVesCode : `VES-${rawVesCode}`)
+          : 'VES-Anchored';
+        dom.ydStratumName.innerHTML = `${escapeHtml(layerName)} <span class="yd-ves-badge">${escapeHtml(vesTag)}</span>`;
+      } else {
+        dom.ydStratumName.textContent = layerName;
+      }
+    }
+    if (dom.ydStratumK) {
+      const kRaw = Number(activeLayer?.kMDay);
+      const kVal = Number.isFinite(kRaw) ? formatNum(kRaw, kRaw >= 1 ? 2 : 3) : '--';
+      const tVal = Number.isFinite(Number(pred.cumTransmissivityM2Day))
+        ? formatNum(pred.cumTransmissivityM2Day, 1)
+        : '--';
+      dom.ydStratumK.textContent = `K ${kVal} m/d · T ${tVal} m²/d`;
+    }
+
     if (dom.ydYieldHr) {
       dom.ydYieldHr.textContent = `${formatNum(pred.yieldHr, 1)} m³/hr`;
     }
@@ -1928,7 +2136,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
 
   function renderYieldDepthSection(site) {
     if (!site?.inBounds || !hydroMath?.buildYieldDepthCurve) return;
-    currentYieldDepthCurve = hydroMath.buildYieldDepthCurve(site, 72);
+    currentYieldDepthCurve = hydroMath.buildYieldDepthCurve(site, 84);
     if (dom.ydDepthSlider) {
       dom.ydDepthSlider.min = '0';
       dom.ydDepthSlider.max = String(currentYieldDepthCurve.maxDepthM);
