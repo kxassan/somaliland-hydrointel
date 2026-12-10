@@ -332,6 +332,12 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
   let focusModeActive = false;
   let savedFocusStates = null;
 
+  // Yield vs. Drill Depth simulator state
+  let currentYieldDepthCurve = null;
+  let selectedCustomDepthM = null;
+  let ydPlotMeta = null;
+  let isScrubbingYd = false;
+
   // Cached DOM references
   const dom = {
     body: document.body,
@@ -441,6 +447,20 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     dossierMagNt: document.getElementById('dossier-mag-nt'),
     dossierBasement: document.getElementById('dossier-basement'),
     dossierTransmissivity: document.getElementById('dossier-transmissivity'),
+
+    // Yield vs. Drill Depth Simulator
+    ydStatusBadge: document.getElementById('yd-status-badge'),
+    yieldDepthCanvas: document.getElementById('yield-depth-canvas'),
+    ydDepthReadout: document.getElementById('yd-depth-readout'),
+    btnYdReset: document.getElementById('btn-yd-reset'),
+    btnYdApplyCapex: document.getElementById('btn-yd-apply-capex'),
+    ydDepthSlider: document.getElementById('yd-depth-slider'),
+    ydYieldHr: document.getElementById('yd-yield-hr'),
+    ydYieldDay: document.getElementById('yd-yield-day'),
+    ydPctOpt: document.getElementById('yd-pct-opt'),
+    ydWellCost: document.getElementById('yd-well-cost'),
+    ydCostDelta: document.getElementById('yd-cost-delta'),
+    ydAdvisory: document.getElementById('yd-advisory'),
     dossierWhoBadge: document.getElementById('dossier-who-badge'),
     dossierTds: document.getElementById('dossier-tds'),
     dossierEc: document.getElementById('dossier-ec'),
@@ -480,6 +500,9 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     // Economics
     econViabilityBadge: document.getElementById('econ-viability-badge'),
     econSiteContext: document.getElementById('econ-site-context'),
+    econDepthOverrideRow: document.getElementById('econ-depth-override-row'),
+    econDepthOverrideText: document.getElementById('econ-depth-override-text'),
+    btnEconDepthReset: document.getElementById('btn-econ-depth-reset'),
     econDemand: document.getElementById('econ-demand'),
     econDemandReadout: document.getElementById('econ-demand-readout'),
     econHours: document.getElementById('econ-hours'),
@@ -592,6 +615,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     printKrigingSustain: document.getElementById('print-kriging-sustain'),
     printTier2MagBase: document.getElementById('print-tier2-mag-base'),
     printTier2Trans: document.getElementById('print-tier2-trans'),
+    printYieldDepthSensitivity: document.getElementById('print-yield-depth-sensitivity'),
     printGeophys: document.getElementById('print-geophys'),
     printBhName: document.getElementById('print-bh-name'),
     printBhDist: document.getElementById('print-bh-dist'),
@@ -1354,6 +1378,9 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
       panel.hidden = !active;
     }
 
+    if (target === 'dossier' && currentYieldDepthCurve) {
+      requestAnimationFrame(() => drawYieldDepthCanvas());
+    }
     if (target === 'transect' && currentTransect) {
       requestAnimationFrame(() => drawTransectCanvas(currentTransect));
     }
@@ -1469,6 +1496,23 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
         dom.printTier2Trans.textContent = '--';
       }
     }
+    if (dom.printYieldDepthSensitivity) {
+      const milestones =
+        currentYieldDepthCurve?.milestones ||
+        hydroMath?.buildYieldDepthCurve?.(currentSite, 72)?.milestones ||
+        [];
+      if (milestones.length) {
+        const labels = ['~50% Sat', '~75% Sat', '100% Rec', '+25% Deep'];
+        dom.printYieldDepthSensitivity.textContent = milestones
+          .map(
+            (m, idx) =>
+              `${labels[idx] || `${formatNum(m.pctOfRecommended)}%`} (${formatNum(m.depthM)} m): ${formatNum(m.yieldHr, 1)} m³/hr · ${formatUsd(m.estWellCostUsd)}`
+          )
+          .join(' | ');
+      } else {
+        dom.printYieldDepthSensitivity.textContent = '--';
+      }
+    }
     if (dom.printGeophys) {
       dom.printGeophys.textContent = currentSite.surveyRecommendation || '--';
     }
@@ -1485,13 +1529,21 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
       const demand = Number(dom.econDemand?.value) || 500;
       const hours = Number(dom.econHours?.value) || 10;
       if (dom.printEconDemand) dom.printEconDemand.textContent = `${formatNum(demand)} m³/day (${hours} hrs/day solar)`;
-      if (dom.printEconWells) dom.printEconWells.textContent = `${currentEconomics.wellsNeeded} borehole(s) @ ${currentEconomics.targetDepthM} m`;
-      if (dom.printEconPower) dom.printEconPower.textContent = `${formatNum(currentEconomics.pumpKw, 2)} kW pump · ${formatNum(currentEconomics.solarKwp, 2)} kWp PV (TDH ${currentEconomics.tdhM} m)`;
-      if (dom.printEconCapex) dom.printEconCapex.textContent = `${formatUsd(currentEconomics.totalCapexUsd)} (O&M ${formatUsd(currentEconomics.annualOmUsd)}/yr)`;
-      if (dom.printEconLcow) dom.printEconLcow.textContent = `$${formatNum(currentEconomics.lcowPerM3, 2)} / m³ (${currentEconomics.viabilityLabel})`;
-      if (dom.printEconSavings) {
-        const pb = currentEconomics.paybackMonths >= 999 ? 'N/A' : `${currentEconomics.paybackMonths} months`;
-        dom.printEconSavings.textContent = `${formatUsd(currentEconomics.annualTankerSavingsUsd)}/yr · Payback ${pb}`;
+      if (currentEconomics.isDry) {
+        if (dom.printEconWells) dom.printEconWells.textContent = `0 (Dry @ ${currentEconomics.targetDepthM} m)`;
+        if (dom.printEconPower) dom.printEconPower.textContent = `0.00 kW pump · 0.00 kWp PV (Dry)`;
+        if (dom.printEconCapex) dom.printEconCapex.textContent = `${formatUsd(currentEconomics.totalCapexUsd)} (Sunk dry-hole cost)`;
+        if (dom.printEconLcow) dom.printEconLcow.textContent = `N/A (${currentEconomics.viabilityLabel})`;
+        if (dom.printEconSavings) dom.printEconSavings.textContent = `$0/yr · Payback N/A`;
+      } else {
+        if (dom.printEconWells) dom.printEconWells.textContent = `${currentEconomics.wellsNeeded} borehole(s) @ ${currentEconomics.targetDepthM} m`;
+        if (dom.printEconPower) dom.printEconPower.textContent = `${formatNum(currentEconomics.pumpKw, 2)} kW pump · ${formatNum(currentEconomics.solarKwp, 2)} kWp PV (TDH ${currentEconomics.tdhM} m)`;
+        if (dom.printEconCapex) dom.printEconCapex.textContent = `${formatUsd(currentEconomics.totalCapexUsd)} (O&M ${formatUsd(currentEconomics.annualOmUsd)}/yr)`;
+        if (dom.printEconLcow) dom.printEconLcow.textContent = `$${formatNum(currentEconomics.lcowPerM3, 2)} / m³ (${currentEconomics.viabilityLabel})`;
+        if (dom.printEconSavings) {
+          const pb = currentEconomics.paybackMonths >= 999 ? 'N/A' : `${currentEconomics.paybackMonths} months`;
+          dom.printEconSavings.textContent = `${formatUsd(currentEconomics.annualTankerSavingsUsd)}/yr · Payback ${pb}`;
+        }
       }
       if (dom.printEconBreakdown) {
         dom.printEconBreakdown.textContent = `Drilling ${formatUsd(currentEconomics.drillingCostUsd)} | Casing ${formatUsd(currentEconomics.casingCostUsd)} | Pump & Solar ${formatUsd(currentEconomics.pumpSolarCostUsd)} | Survey & Test ${formatUsd(currentEconomics.surveyCostUsd)}`;
@@ -1521,6 +1573,393 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     }
   }
 
+  function drawYdPill(ctx, text, centerX, centerY, opts) {
+    const {
+      bg = 'rgba(15, 23, 42, 0.92)',
+      border = 'rgba(148, 163, 184, 0.5)',
+      color = '#f8fafc',
+      minX = 0,
+      maxX = 320,
+      minY = 0,
+      maxY = 200,
+    } = opts || {};
+    ctx.save();
+    ctx.font = '600 9.5px "JetBrains Mono", monospace';
+    const textW = ctx.measureText(text).width;
+    const pillW = Math.ceil(textW + 10);
+    const pillH = 16;
+    const x = clamp(centerX - pillW / 2, minX, Math.max(minX, maxX - pillW));
+    const y = clamp(centerY - pillH / 2, minY, Math.max(minY, maxY - pillH));
+
+    ctx.fillStyle = bg;
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(x, y, pillW, pillH, 4);
+    } else {
+      ctx.rect(x, y, pillW, pillH);
+    }
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = color;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x + pillW / 2, y + pillH / 2 + 0.5);
+    ctx.restore();
+    return { x, y, w: pillW, h: pillH };
+  }
+
+  function drawYieldDepthCanvas() {
+    const canvas = dom.yieldDepthCanvas;
+    const curve = currentYieldDepthCurve;
+    if (!canvas || !curve?.points?.length || !currentSite?.inBounds) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const cssWidth = rect.width > 40 ? rect.width : 330;
+    const cssHeight = rect.height > 40 ? rect.height : 205;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    canvas.width = Math.round(cssWidth * dpr);
+    canvas.height = Math.round(cssHeight * dpr);
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const pad = { top: 24, right: 20, bottom: 30, left: 46 };
+    const plotW = Math.max(40, cssWidth - pad.left - pad.right);
+    const plotH = Math.max(40, cssHeight - pad.top - pad.bottom);
+
+    const maxDepth = Math.max(20, Number(curve.maxDepthM) || 300);
+    const maxY = Math.max(2, (Number(curve.maxYieldHr) || 10) * 1.12);
+
+    const xOf = (d) => pad.left + (clamp(d, 0, maxDepth) / maxDepth) * plotW;
+    const yOf = (y) => pad.top + plotH - (clamp(y, 0, maxY) / maxY) * plotH;
+
+    ydPlotMeta = { pad, plotW, plotH, maxDepth, maxY };
+
+    // Dark plot background
+    ctx.fillStyle = '#060a14';
+    ctx.fillRect(0, 0, cssWidth, cssHeight);
+
+    // Shaded dry zone [0, swlM]
+    const swlM = Number(curve.swlM) || 0;
+    const xSwl = xOf(swlM);
+    const dryW = Math.max(0, xSwl - pad.left);
+    if (dryW > 1) {
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.09)';
+      ctx.fillRect(pad.left, pad.top, dryW, plotH);
+      if (dryW >= 24) {
+        ctx.save();
+        ctx.font = '600 9.5px "Inter", sans-serif';
+        ctx.fillStyle = 'rgba(253, 164, 175, 0.58)';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('Dry', pad.left + dryW / 2, pad.top + plotH * 0.55);
+        ctx.restore();
+      }
+    }
+
+    // Gridlines & axis ticks
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.font = '9.5px "JetBrains Mono", monospace';
+    ctx.fillStyle = '#94a3b8';
+
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    const ySteps = 4;
+    for (let i = 0; i <= ySteps; i++) {
+      const val = (maxY * i) / ySteps;
+      const y = yOf(val);
+      ctx.beginPath();
+      ctx.moveTo(pad.left, y);
+      ctx.lineTo(pad.left + plotW, y);
+      ctx.stroke();
+      const label = maxY >= 20 ? String(Math.round(val)) : val.toFixed(1);
+      ctx.fillText(label, pad.left - 6, y);
+    }
+
+    ctx.fillStyle = '#64748b';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText('m³/hr', pad.left - 6, pad.top - 5);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    const xSteps = 4;
+    for (let i = 0; i <= xSteps; i++) {
+      const d = Math.round((maxDepth * i) / xSteps);
+      const x = xOf(d);
+      ctx.beginPath();
+      ctx.moveTo(x, pad.top);
+      ctx.lineTo(x, pad.top + plotH);
+      ctx.stroke();
+      ctx.fillText(`${d}m`, x, pad.top + plotH + 6);
+    }
+
+    const pts = curve.points;
+
+    // P10–P90 translucent confidence ribbon
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      const x = xOf(pts[i].depthM);
+      const y = yOf(pts[i].yieldP90Hr);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    for (let i = pts.length - 1; i >= 0; i--) {
+      ctx.lineTo(xOf(pts[i].depthM), yOf(pts[i].yieldP10Hr));
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // Area fill beneath yield curve
+    const areaGrad = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotH);
+    areaGrad.addColorStop(0, 'rgba(56, 189, 248, 0.28)');
+    areaGrad.addColorStop(1, 'rgba(56, 189, 248, 0.02)');
+    ctx.fillStyle = areaGrad;
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      const x = xOf(pts[i].depthM);
+      const y = yOf(pts[i].yieldHr);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.lineTo(xOf(pts[pts.length - 1].depthM), pad.top + plotH);
+    ctx.lineTo(xOf(pts[0].depthM), pad.top + plotH);
+    ctx.closePath();
+    ctx.fill();
+
+    // Glowing yield curve
+    ctx.save();
+    ctx.shadowColor = 'rgba(56, 189, 248, 0.55)';
+    ctx.shadowBlur = 8;
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      const x = xOf(pts[i].depthM);
+      const y = yOf(pts[i].yieldHr);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Dashed amber SWL reference line
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(xSwl, pad.top);
+    ctx.lineTo(xSwl, pad.top + plotH);
+    ctx.stroke();
+    ctx.restore();
+
+    // Dashed emerald Recommended Depth reference line + dot
+    const recDepthM = Number(curve.recommendedDepthM) || 0;
+    const recYieldHr = Number(curve.recommendedYieldHr) || 0;
+    const xRec = xOf(recDepthM);
+    const yRec = yOf(recYieldHr);
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = '#10b981';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(xRec, pad.top);
+    ctx.lineTo(xRec, pad.top + plotH);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = '#10b981';
+    ctx.strokeStyle = '#060a14';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(xRec, yRec, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Stagger SWL & Rec pills on shallow sites so they never overlap
+    const recText = `Rec ${Math.round(recDepthM)}m`;
+    const swlText = `SWL ${formatNum(swlM, 0)}m`;
+    ctx.save();
+    ctx.font = '600 9.5px "JetBrains Mono", monospace';
+    const recPillW = Math.ceil(ctx.measureText(recText).width + 10);
+    const swlPillW = Math.ceil(ctx.measureText(swlText).width + 10);
+    ctx.restore();
+    const minPillX = pad.left + 2;
+    const maxPillX = pad.left + plotW - 2;
+    const recLeft = clamp(xRec - recPillW / 2, minPillX, Math.max(minPillX, maxPillX - recPillW));
+    const swlLeft = clamp(xSwl - swlPillW / 2, minPillX, Math.max(minPillX, maxPillX - swlPillW));
+    const pillsOverlapHoriz = swlLeft < recLeft + recPillW + 4 && swlLeft + swlPillW + 4 > recLeft;
+    const swlNearRec = Math.abs(xSwl - xRec) < 58 || pillsOverlapHoriz;
+    const swlPillY = swlNearRec ? pad.top + plotH - 18 : pad.top + 10;
+    const recPillY = pad.top + 10;
+
+    drawYdPill(ctx, recText, xRec, recPillY, {
+      bg: 'rgba(6, 78, 59, 0.92)',
+      border: 'rgba(16, 185, 129, 0.72)',
+      color: '#6ee7b7',
+      minX: minPillX,
+      maxX: maxPillX,
+      minY: 2,
+      maxY: pad.top + plotH - 2,
+    });
+
+    drawYdPill(ctx, swlText, xSwl, swlPillY, {
+      bg: 'rgba(120, 53, 15, 0.9)',
+      border: 'rgba(245, 158, 11, 0.72)',
+      color: '#fcd34d',
+      minX: minPillX,
+      maxX: maxPillX,
+      minY: 2,
+      maxY: pad.top + plotH - 2,
+    });
+
+    // Interactive crosshair + active point + clamped callout pill
+    const activeDepthM = selectedCustomDepthM !== null ? selectedCustomDepthM : recDepthM;
+    const pred = hydroMath?.predictYieldAtDepth
+      ? hydroMath.predictYieldAtDepth(currentSite, activeDepthM)
+      : null;
+
+    if (pred) {
+      const xAct = xOf(pred.depthM);
+      const yAct = yOf(pred.yieldHr);
+      const statusColors = {
+        dry: '#f43f5e',
+        marginal: '#f97316',
+        partial: '#38bdf8',
+        optimal: '#10b981',
+        diminishing: '#f59e0b',
+        risk: '#a855f7',
+      };
+      const actColor = statusColors[pred.status] || '#38bdf8';
+
+      ctx.save();
+      ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.48)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(xAct, pad.top);
+      ctx.lineTo(xAct, pad.top + plotH);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = '#060a14';
+      ctx.beginPath();
+      ctx.arc(xAct, yAct, 6.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = actColor;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(xAct, yAct, 4.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      const calloutText = `${pred.depthM}m → ${formatNum(pred.yieldHr, 1)} m³/hr`;
+      let calloutY = yAct - 18 >= pad.top + 22 ? yAct - 18 : yAct + 18;
+      if (swlNearRec && Math.abs(calloutY - swlPillY) < 18 && Math.abs(xAct - xSwl) < 86) {
+        calloutY = pad.top + Math.round(plotH * 0.42);
+      }
+      drawYdPill(ctx, calloutText, xAct, calloutY, {
+        bg: 'rgba(15, 23, 42, 0.96)',
+        border: actColor,
+        color: '#f8fafc',
+        minX: pad.left + 3,
+        maxX: pad.left + plotW - 3,
+        minY: pad.top + 2,
+        maxY: pad.top + plotH - 2,
+      });
+    }
+  }
+
+  function updateYieldDepthReadouts() {
+    if (!currentSite?.inBounds || !currentYieldDepthCurve || !hydroMath?.predictYieldAtDepth) return;
+    const recDepthM = Number(currentYieldDepthCurve.recommendedDepthM) || Math.round(currentSite.drillDepth || 0);
+    const targetDepthM = selectedCustomDepthM !== null ? selectedCustomDepthM : recDepthM;
+    const pred = hydroMath.predictYieldAtDepth(currentSite, targetDepthM);
+
+    if (dom.ydDepthReadout) {
+      dom.ydDepthReadout.textContent = `${formatNum(pred.depthM)} m`;
+    }
+    if (dom.ydDepthSlider) {
+      dom.ydDepthSlider.value = String(pred.depthM);
+    }
+    if (dom.ydStatusBadge) {
+      dom.ydStatusBadge.textContent = pred.zoneLabel || 'Recommended Optimal';
+      dom.ydStatusBadge.className = `yd-status-badge yd-status-${pred.status || 'optimal'}`;
+    }
+    if (dom.ydYieldHr) {
+      dom.ydYieldHr.textContent = `${formatNum(pred.yieldHr, 1)} m³/hr`;
+    }
+    if (dom.ydYieldDay) {
+      dom.ydYieldDay.textContent = `${formatNum(pred.yieldDay)} m³/day`;
+    }
+    if (dom.ydPctOpt) {
+      dom.ydPctOpt.textContent = `${formatNum(pred.pctOfRecommended)}%`;
+    }
+    if (dom.ydWellCost) {
+      dom.ydWellCost.textContent = formatUsd(pred.estWellCostUsd);
+    }
+    if (dom.ydCostDelta) {
+      if (pred.depthM === pred.recommendedDepthM || Math.abs(pred.costDeltaUsd) < 50) {
+        dom.ydCostDelta.textContent = 'Rec. Baseline';
+        dom.ydCostDelta.className = 'yd-cost-delta mono-val';
+      } else if (pred.costDeltaUsd < 0) {
+        dom.ydCostDelta.textContent = `-${formatUsd(Math.abs(pred.costDeltaUsd))} vs Rec.`;
+        dom.ydCostDelta.className = 'yd-cost-delta yd-delta-save mono-val';
+      } else {
+        dom.ydCostDelta.textContent = `+${formatUsd(pred.costDeltaUsd)} vs Rec.`;
+        dom.ydCostDelta.className = 'yd-cost-delta yd-delta-extra mono-val';
+      }
+    }
+    if (dom.ydAdvisory) {
+      dom.ydAdvisory.textContent = pred.advisory || '';
+    }
+  }
+
+  function renderYieldDepthSection(site) {
+    if (!site?.inBounds || !hydroMath?.buildYieldDepthCurve) return;
+    currentYieldDepthCurve = hydroMath.buildYieldDepthCurve(site, 72);
+    if (dom.ydDepthSlider) {
+      dom.ydDepthSlider.min = '0';
+      dom.ydDepthSlider.max = String(currentYieldDepthCurve.maxDepthM);
+      dom.ydDepthSlider.step = '1';
+      const activeDepth = selectedCustomDepthM !== null
+        ? clamp(selectedCustomDepthM, 0, currentYieldDepthCurve.maxDepthM)
+        : currentYieldDepthCurve.recommendedDepthM;
+      dom.ydDepthSlider.value = String(activeDepth);
+    }
+    updateYieldDepthReadouts();
+    if (activeTab === 'dossier') {
+      requestAnimationFrame(() => drawYieldDepthCanvas());
+    } else {
+      drawYieldDepthCanvas();
+    }
+  }
+
+  function scrubYieldDepthFromPointer(clientX) {
+    const canvas = dom.yieldDepthCanvas;
+    if (!canvas || !ydPlotMeta || !currentYieldDepthCurve) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const ratio = clamp((x - ydPlotMeta.pad.left) / Math.max(1, ydPlotMeta.plotW), 0, 1);
+    const depthM = Math.round(ratio * ydPlotMeta.maxDepth);
+    const rec = Number(currentYieldDepthCurve.recommendedDepthM) || 0;
+    selectedCustomDepthM = Math.abs(depthM - rec) === 0 ? null : depthM;
+    updateYieldDepthReadouts();
+    drawYieldDepthCanvas();
+    recalculateEconomics();
+  }
+
   function recalculateEconomics() {
     if (!hydroMath?.calculateEconomics) return;
     const targetDailyM3 = Number(dom.econDemand?.value) || 500;
@@ -1535,6 +1974,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
       targetDailyM3,
       pumpHoursPerDay,
       tankerPricePerM3,
+      customDepthM: selectedCustomDepthM,
     });
     currentEconomics = econ;
 
@@ -1544,20 +1984,42 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     }
     if (dom.econSiteContext && currentSite?.inBounds) {
       const locName = resolvePlaceName(currentSite.lat, currentSite.lng);
-      dom.econSiteContext.innerHTML = `Site: <strong>${escapeHtml(locName)}</strong> · Depth <span class="mono-val">${formatNum(econ.targetDepthM)} m</span> · Yield <span class="mono-val">${formatNum(currentSite.yieldHr, 1)} m³/hr</span>`;
+      const effectiveYieldHr = Number.isFinite(Number(econ.effectiveYieldHr))
+        ? econ.effectiveYieldHr
+        : currentSite.yieldHr;
+      dom.econSiteContext.innerHTML = `Site: <strong>${escapeHtml(locName)}</strong> · Depth <span class="mono-val">${formatNum(econ.targetDepthM)} m</span> · Yield <span class="mono-val">${formatNum(effectiveYieldHr, 1)} m³/hr</span>`;
     }
 
-    if (dom.econWells) dom.econWells.textContent = String(econ.wellsNeeded);
-    if (dom.econPower) dom.econPower.innerHTML = `${formatNum(econ.solarKwp, 1)} <span class="kpi-unit">kWp</span>`;
-    if (dom.econPumpKw) dom.econPumpKw.textContent = `${formatNum(econ.pumpKw, 2)} kW pump · ${econ.tdhM} m TDH`;
-    if (dom.econCapex) dom.econCapex.textContent = formatUsd(econ.totalCapexUsd);
-    if (dom.econOm) dom.econOm.textContent = `O&M: ${formatUsd(econ.annualOmUsd)}/yr`;
-    if (dom.econLcow) dom.econLcow.innerHTML = `$${formatNum(econ.lcowPerM3, 2)} <span class="kpi-unit">/m³</span>`;
-    if (dom.econSavings) dom.econSavings.textContent = formatUsd(econ.annualTankerSavingsUsd);
-    if (dom.econPayback) {
-      dom.econPayback.innerHTML = econ.paybackMonths >= 999
-        ? '&gt;999 <span class="kpi-unit">mos</span>'
-        : `${formatNum(econ.paybackMonths)} <span class="kpi-unit">mos</span>`;
+    if (dom.econDepthOverrideRow) {
+      const showOverride = Boolean(econ.isCustomDepth);
+      dom.econDepthOverrideRow.hidden = !showOverride;
+      if (showOverride && dom.econDepthOverrideText) {
+        dom.econDepthOverrideText.textContent = `Simulated Depth: ${formatNum(econ.targetDepthM)} m (Rec: ${formatNum(econ.recommendedDepthM)} m)`;
+      }
+    }
+
+    if (econ.isDry) {
+      if (dom.econWells) dom.econWells.textContent = '0 (Dry)';
+      if (dom.econPower) dom.econPower.innerHTML = '0 <span class="kpi-unit">kWp</span>';
+      if (dom.econPumpKw) dom.econPumpKw.textContent = '0.00 kW pump · 0 m TDH';
+      if (dom.econCapex) dom.econCapex.textContent = formatUsd(econ.totalCapexUsd);
+      if (dom.econOm) dom.econOm.textContent = 'O&M: $0/yr';
+      if (dom.econLcow) dom.econLcow.innerHTML = 'N/A';
+      if (dom.econSavings) dom.econSavings.textContent = '$0';
+      if (dom.econPayback) dom.econPayback.innerHTML = 'N/A';
+    } else {
+      if (dom.econWells) dom.econWells.textContent = String(econ.wellsNeeded);
+      if (dom.econPower) dom.econPower.innerHTML = `${formatNum(econ.solarKwp, 1)} <span class="kpi-unit">kWp</span>`;
+      if (dom.econPumpKw) dom.econPumpKw.textContent = `${formatNum(econ.pumpKw, 2)} kW pump · ${econ.tdhM} m TDH`;
+      if (dom.econCapex) dom.econCapex.textContent = formatUsd(econ.totalCapexUsd);
+      if (dom.econOm) dom.econOm.textContent = `O&M: ${formatUsd(econ.annualOmUsd)}/yr`;
+      if (dom.econLcow) dom.econLcow.innerHTML = `$${formatNum(econ.lcowPerM3, 2)} <span class="kpi-unit">/m³</span>`;
+      if (dom.econSavings) dom.econSavings.textContent = formatUsd(econ.annualTankerSavingsUsd);
+      if (dom.econPayback) {
+        dom.econPayback.innerHTML = econ.paybackMonths >= 999
+          ? '&gt;999 <span class="kpi-unit">mos</span>'
+          : `${formatNum(econ.paybackMonths)} <span class="kpi-unit">mos</span>`;
+      }
     }
 
     const total = Math.max(1, econ.totalCapexUsd);
@@ -1577,6 +2039,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
   function updateSiteDossier(site) {
     if (!site) return;
     currentSite = site;
+    selectedCustomDepthM = null;
 
     if (!site.inBounds) {
       const reason = site.outsideReason || 'Outside Somaliland & Puntland Territory';
@@ -1807,6 +2270,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
       renderTelemetryValues(site);
     }
 
+    renderYieldDepthSection(site);
     recalculateEconomics();
     renderPumpSimulator();
   }
@@ -3793,6 +4257,85 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     dom.econDemand?.addEventListener('input', recalculateEconomics);
     dom.econHours?.addEventListener('input', recalculateEconomics);
     dom.econTanker?.addEventListener('input', recalculateEconomics);
+    dom.btnEconDepthReset?.addEventListener('click', () => {
+      selectedCustomDepthM = null;
+      updateYieldDepthReadouts();
+      drawYieldDepthCanvas();
+      recalculateEconomics();
+    });
+
+    // Yield vs. Drill Depth simulator events
+    if (dom.yieldDepthCanvas) {
+      dom.yieldDepthCanvas.addEventListener('pointerdown', (e) => {
+        isScrubbingYd = true;
+        try {
+          dom.yieldDepthCanvas.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore pointer capture errors
+        }
+        scrubYieldDepthFromPointer(e.clientX);
+      });
+
+      dom.yieldDepthCanvas.addEventListener('pointermove', (e) => {
+        if (!isScrubbingYd) return;
+        scrubYieldDepthFromPointer(e.clientX);
+      });
+
+      const stopYdScrub = (e) => {
+        if (!isScrubbingYd) return;
+        isScrubbingYd = false;
+        try {
+          if (dom.yieldDepthCanvas.hasPointerCapture?.(e.pointerId)) {
+            dom.yieldDepthCanvas.releasePointerCapture(e.pointerId);
+          }
+        } catch {
+          // Ignore pointer release errors
+        }
+      };
+      dom.yieldDepthCanvas.addEventListener('pointerup', stopYdScrub);
+      dom.yieldDepthCanvas.addEventListener('pointercancel', stopYdScrub);
+
+      if (typeof ResizeObserver !== 'undefined') {
+        const ydRo = new ResizeObserver(() => {
+          if (activeTab === 'dossier' && currentYieldDepthCurve) {
+            drawYieldDepthCanvas();
+          }
+        });
+        ydRo.observe(dom.yieldDepthCanvas);
+      }
+    }
+
+    dom.ydDepthSlider?.addEventListener('input', () => {
+      const val = Math.round(Number(dom.ydDepthSlider.value));
+      const rec = Number(currentYieldDepthCurve?.recommendedDepthM ?? currentSite?.drillDepth ?? 0);
+      selectedCustomDepthM = Math.abs(val - rec) === 0 ? null : val;
+      updateYieldDepthReadouts();
+      drawYieldDepthCanvas();
+      recalculateEconomics();
+    });
+
+    dom.btnYdReset?.addEventListener('click', () => {
+      selectedCustomDepthM = null;
+      updateYieldDepthReadouts();
+      drawYieldDepthCanvas();
+      recalculateEconomics();
+    });
+
+    dom.btnYdApplyCapex?.addEventListener('click', () => {
+      recalculateEconomics();
+      setActiveTab('economics');
+      document.getElementById('drawer-body')?.scrollTo({ top: 0, behavior: 'smooth' });
+      const activeDepth = currentEconomics?.targetDepthM;
+      if (Number.isFinite(activeDepth)) {
+        showToast(`Applied ${formatNum(activeDepth)} m drill depth to CapEx simulator`, 'fa-solar-panel');
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      if (activeTab === 'dossier' && currentYieldDepthCurve) {
+        drawYieldDepthCanvas();
+      }
+    });
 
     // Boreholes filters & sorting
     dom.bhFilterInput?.addEventListener('input', () => {

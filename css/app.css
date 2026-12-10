@@ -2086,6 +2086,34 @@ body.mode-3d-active .leaflet-bottom.leaflet-right {
     margin-bottom: 10px;
 }
 
+.econ-depth-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+    color: #fcd34d;
+    padding: 6px 9px;
+    border-radius: 7px;
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+}
+
+.econ-depth-banner .mini-action-btn {
+    padding: 3px 8px;
+    font-size: 10.5px;
+    border-color: rgba(245, 158, 11, 0.45);
+    background: rgba(245, 158, 11, 0.16);
+    color: #fde68a;
+}
+
+.econ-depth-banner .mini-action-btn:hover {
+    background: rgba(245, 158, 11, 0.28);
+    color: #ffffff;
+}
+
 .econ-inputs {
     display: flex;
     flex-direction: column;
@@ -2535,6 +2563,172 @@ body.mode-3d-active .leaflet-bottom.leaflet-right {
     font-size: 11.5px;
     font-weight: 700;
     color: #e9d5ff;
+}
+
+/* Yield vs. Drill Depth Interactive Card (Site Dossier) */
+.yd-status-badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.yd-status-dry {
+    background: rgba(244, 63, 94, 0.2);
+    color: #fda4af;
+    border: 1px solid rgba(244, 63, 94, 0.48);
+}
+
+.yd-status-marginal {
+    background: rgba(249, 115, 22, 0.2);
+    color: #fdba74;
+    border: 1px solid rgba(249, 115, 22, 0.45);
+}
+
+.yd-status-partial {
+    background: rgba(56, 189, 248, 0.18);
+    color: #7dd3fc;
+    border: 1px solid rgba(56, 189, 248, 0.45);
+}
+
+.yd-status-optimal {
+    background: rgba(16, 185, 129, 0.2);
+    color: #34d399;
+    border: 1px solid rgba(16, 185, 129, 0.45);
+}
+
+.yd-status-diminishing {
+    background: rgba(245, 158, 11, 0.18);
+    color: #fcd34d;
+    border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.yd-status-risk {
+    background: rgba(168, 85, 247, 0.2);
+    color: #e9d5ff;
+    border: 1px solid rgba(168, 85, 247, 0.48);
+}
+
+.yd-canvas-wrap {
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--border-subtle);
+    background: #060a14;
+    margin-bottom: 9px;
+}
+
+#yield-depth-canvas {
+    width: 100%;
+    height: 205px;
+    display: block;
+    cursor: crosshair;
+    touch-action: none;
+}
+
+.yd-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 9px;
+}
+
+.yd-controls-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+}
+
+.yd-controls-row label {
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.yd-controls-row strong {
+    font-size: 12px;
+    color: #ffffff;
+}
+
+.yd-actions {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+}
+
+.yd-actions .mini-action-btn {
+    padding: 3px 8px;
+    font-size: 10.5px;
+}
+
+.yd-btn-reset {
+    border-color: rgba(148, 163, 184, 0.3);
+    background: rgba(30, 41, 59, 0.72);
+    color: var(--text-secondary);
+}
+
+.yd-btn-reset:hover {
+    background: rgba(51, 65, 85, 0.85);
+    color: #ffffff;
+}
+
+.yd-btn-capex {
+    border-color: rgba(16, 185, 129, 0.42);
+    background: rgba(16, 185, 129, 0.14);
+    color: #34d399;
+}
+
+.yd-btn-capex:hover {
+    background: rgba(16, 185, 129, 0.24);
+    color: #ffffff;
+}
+
+.yd-range {
+    width: 100%;
+    accent-color: var(--accent-cyan);
+}
+
+.yd-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.yd-stats-grid .mini-stat {
+    min-width: 0;
+}
+
+.mini-stat .yd-cost-delta {
+    font-size: 9.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+    line-height: 1.25;
+}
+
+.mini-stat .yd-cost-delta.yd-delta-save {
+    color: #34d399;
+}
+
+.mini-stat .yd-cost-delta.yd-delta-extra {
+    color: #fbbf24;
+}
+
+.yd-advisory {
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--text-secondary);
+    padding: 7px 9px;
+    border-radius: 8px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid var(--border-subtle);
 }
 
 /* ==========================================================================
@@ -3931,6 +4125,7 @@ body.drawer-collapsed .leaflet-bottom.leaflet-right {
 
 @media (max-width: 480px) {
     .kpi-grid,
+    .yd-stats-grid,
     .sat-telemetry-grid,
     .wb-grid,
     .loocv-grid,
@@ -3938,6 +4133,16 @@ body.drawer-collapsed .leaflet-bottom.leaflet-right {
     .econ-kpis {
         min-width: 0;
         gap: 8px;
+    }
+
+    .yd-controls-row {
+        gap: 6px;
+    }
+
+    .yd-actions {
+        margin-left: 0;
+        width: 100%;
+        justify-content: flex-end;
     }
 
     .kpi-card,

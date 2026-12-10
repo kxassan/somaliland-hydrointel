@@ -68,6 +68,110 @@ const DEFAULT_BASEMENT_BY_CODE = {
   PEDIMENT: 260,
 };
 
+const MAX_OVER_DRILL_GAIN_BY_CODE = {
+  GD_BASIN: 0.14,
+  AURADU: 0.12,
+  KARKAR: 0.12,
+  VOLC_ART: 0.10,
+  TALEEX: 0.06,
+  GUBAN: 0.05,
+  ALLUV: 0.04,
+  BASEMENT: 0.03,
+  PEDIMENT: 0.06,
+};
+
+const YIELD_SPREAD_BY_CODE = {
+  ALLUV: 0.14,
+  GD_BASIN: 0.15,
+  VOLC_ART: 0.16,
+  GUBAN: 0.17,
+  KARKAR: 0.18,
+  TALEEX: 0.19,
+  AURADU: 0.20,
+  BASEMENT: 0.22,
+  PEDIMENT: 0.18,
+};
+
+const MAX_SALINITY_GAIN_BY_CODE = {
+  GUBAN: 0.65,
+  TALEEX: 0.38,
+  ALLUV: 0.06,
+  GD_BASIN: 0.07,
+  AURADU: 0.07,
+  KARKAR: 0.08,
+  VOLC_ART: 0.06,
+  BASEMENT: 0.05,
+  PEDIMENT: 0.06,
+};
+
+function smoothstep01(t) {
+  const x = clamp(t, 0, 1);
+  return x * x * (3 - 2 * x);
+}
+
+function normalizedSigmoid01(u, center = 0.55, steepness = 6.5) {
+  const sig = (x) => 1 / (1 + Math.exp(-steepness * (x - center)));
+  const s0 = sig(0);
+  const s1 = sig(1);
+  const denom = s1 - s0 || 1;
+  return clamp((sig(clamp(u, 0, 1)) - s0) / denom, 0, 1);
+}
+
+/**
+ * Normalized formation-specific vertical permeability curve f(u) on [0, 1]
+ * with exact boundary conditions f(0) = 0 and f(1) = 1.
+ */
+function evaluateLithologyPenetration(lithCode, uRaw) {
+  const u = clamp(uRaw, 0, 1);
+  if (u <= 0) return 0;
+  if (u >= 1) return 1;
+
+  switch (lithCode) {
+    case 'ALLUV':
+    case 'GUBAN':
+      return Math.pow(u, 0.75);
+    case 'GD_BASIN':
+      return Math.pow(u, 1.18);
+    case 'AURADU':
+    case 'KARKAR':
+      return 0.85 * Math.pow(u, 1.38) + 0.15 * normalizedSigmoid01(u, 0.62, 7.5);
+    case 'VOLC_ART':
+      return 0.82 * normalizedSigmoid01(u, 0.55, 6.5) + 0.18 * u;
+    case 'TALEEX':
+      return Math.pow(u, 1.10);
+    case 'BASEMENT':
+      return Math.pow(u, 0.85);
+    default:
+      return u;
+  }
+}
+
+/**
+ * Applies smooth top-of-aquifer submergence ramp over [0, uSub] into ~6-10% yield
+ * and blends cleanly into the formation curve so f(0)=0, f(1)=1, and monotonicity holds.
+ */
+function computePenetrationFactor(lithCode, uRaw, uSubRaw) {
+  const u = clamp(uRaw, 0, 1);
+  if (u <= 0) return 0;
+  if (u >= 1) return 1;
+
+  const uSub = clamp(uSubRaw, 0.03, 0.45);
+  const baseVal = evaluateLithologyPenetration(lithCode, u);
+  const baseAtSub = Math.max(0.005, evaluateLithologyPenetration(lithCode, uSub));
+  const mAtSub = clamp(0.092 / baseAtSub, 0.35, 1.0);
+  const blendEnd = clamp(Math.max(uSub + 0.16, uSub * 2.4), uSub + 0.08, 0.55);
+
+  let subMultiplier = 1;
+  if (u <= uSub) {
+    subMultiplier = mAtSub * Math.pow(u / uSub, 0.35);
+  } else if (u < blendEnd) {
+    const t = (u - uSub) / Math.max(0.01, blendEnd - uSub);
+    subMultiplier = mAtSub + (1 - mAtSub) * smoothstep01(t);
+  }
+
+  return clamp(baseVal * subMultiplier, 0, 1);
+}
+
 const LULC_NAMES = {
   10: 'Tree Cover',
   20: 'Shrubland',
@@ -894,18 +998,358 @@ export function createHydroMath(gridData, vectorsData) {
     };
   }
 
+  function resolveSafeSite(site) {
+    return site && site.inBounds ? site : samplePoint(9.71, 44.08);
+  }
+
+  function resolveBasementCapM(safeSite, recommendedDepthM, lithCode) {
+    const rawBasement =
+      toFiniteOrNull(safeSite.tier2?.basementDepthM) ??
+      DEFAULT_BASEMENT_BY_CODE[lithCode] ??
+      recommendedDepthM + 80;
+    return Math.max(recommendedDepthM + 15, Math.round(rawBasement));
+  }
+
+  function evaluateDepthYieldFactor({
+    lithCode,
+    depthM,
+    swlVal,
+    recommendedDepthM,
+    designSatSpan,
+    basementCapM,
+    uSub,
+  }) {
+    if (depthM <= swlVal) return 0;
+
+    const effectiveDepthM = Math.min(depthM, basementCapM);
+    if (effectiveDepthM <= swlVal) return 0;
+
+    const satPenetrationM = effectiveDepthM - swlVal;
+    const u = satPenetrationM / designSatSpan;
+
+    if (u <= 1) {
+      return computePenetrationFactor(lithCode, u, uSub);
+    }
+
+    const maxOverGain = MAX_OVER_DRILL_GAIN_BY_CODE[lithCode] ?? 0.06;
+    const overRatio = satPenetrationM / designSatSpan - 1;
+    return 1 + maxOverGain * (1 - Math.exp(-2.5 * overRatio));
+  }
+
+  function predictYieldAtDepth(site, targetDepthM) {
+    const safeSite = resolveSafeSite(site);
+    const swlM = roundTo(Math.max(0, Number(safeSite.swl) || 0), 1);
+    const recommendedDepthM = Math.max(Math.round(swlM) + 1, Math.round(Number(safeSite.drillDepth) || swlM + 15));
+    const parsedDepth = toFiniteOrNull(targetDepthM);
+    const depthM = parsedDepth !== null ? Math.max(0, Math.round(parsedDepth)) : recommendedDepthM;
+
+    const recYieldHr = roundTo(Math.max(0.2, Number(safeSite.yieldHr) || 0.2), 1);
+    const recYieldDay = Math.round(Math.max(1, Number(safeSite.yieldDay) || recYieldHr * 20));
+    const hrToDayRatio = recYieldHr > 0 ? recYieldDay / recYieldHr : 20;
+
+    const lithCode = safeSite.lithology?.code || 'PEDIMENT';
+    const drillingCostPerM = Number(safeSite.lithology?.drilling_cost_per_m) || 175;
+    const basementCapM = resolveBasementCapM(safeSite, recommendedDepthM, lithCode);
+    const baseTds = Math.round(clamp(Number(safeSite.tds) || 800, 100, 10000));
+
+    const designSatSpan = Math.max(1, recommendedDepthM - swlM);
+    const minSubmergence = clamp(designSatSpan * 0.15, 3, 8);
+    const uSub = minSubmergence / designSatSpan;
+
+    const estWellCostUsd = Math.round(depthM * (drillingCostPerM + 68));
+    const recommendedWellCostUsd = Math.round(recommendedDepthM * (drillingCostPerM + 68));
+    const costDeltaUsd = estWellCostUsd - recommendedWellCostUsd;
+
+    if (depthM <= swlM) {
+      const targetMinWet = Math.ceil(swlM + minSubmergence);
+      const deficitM = Math.max(0, Math.round(swlM - depthM));
+      return {
+        depthM,
+        swlM,
+        recommendedDepthM,
+        basementCapM,
+        lithCode,
+        yieldHr: 0,
+        yieldDay: 0,
+        yieldP10Hr: 0,
+        yieldP90Hr: 0,
+        pctOfRecommended: 0,
+        status: 'dry',
+        zoneLabel: 'Dry · Above SWL',
+        estTdsMgL: baseTds,
+        salinityWarning: false,
+        estWellCostUsd,
+        recommendedWellCostUsd,
+        costDeltaUsd,
+        costPerM3Hr: null,
+        advisory: `Borehole terminates ${deficitM} m above the static water table (${swlM} m bgl) and yields 0 m³/hr; drill at least ${targetMinWet} m for pump submergence.`,
+      };
+    }
+
+    let yieldHr;
+    let yieldDay;
+    let pctOfRecommended;
+
+    if (depthM === recommendedDepthM) {
+      yieldHr = recYieldHr;
+      yieldDay = recYieldDay;
+      pctOfRecommended = 100;
+    } else {
+      const factor = evaluateDepthYieldFactor({
+        lithCode,
+        depthM,
+        swlVal: swlM,
+        recommendedDepthM,
+        designSatSpan,
+        basementCapM,
+        uSub,
+      });
+      yieldHr = roundTo(Math.max(0.1, recYieldHr * factor), 1);
+      yieldDay = Math.max(1, Math.round(yieldHr * hrToDayRatio));
+      pctOfRecommended = Math.round((yieldHr / Math.max(0.1, recYieldHr)) * 100);
+    }
+
+    // P10/P90 uncertainty band: shifted SWL + lithology hydraulic spread (±14–22%)
+    const swlP10 = Number.isFinite(Number(safeSite.swlP10))
+      ? Number(safeSite.swlP10)
+      : Math.max(2, roundTo(swlM * 0.85, 1));
+    const swlP90 = Number.isFinite(Number(safeSite.swlP90))
+      ? Math.max(swlM, Number(safeSite.swlP90))
+      : roundTo(swlM * 1.15, 1);
+    const spread = YIELD_SPREAD_BY_CODE[lithCode] ?? 0.18;
+
+    const factorP10 = evaluateDepthYieldFactor({
+      lithCode,
+      depthM,
+      swlVal: swlP90,
+      recommendedDepthM,
+      designSatSpan,
+      basementCapM,
+      uSub,
+    });
+    const factorP90 = evaluateDepthYieldFactor({
+      lithCode,
+      depthM,
+      swlVal: swlP10,
+      recommendedDepthM,
+      designSatSpan,
+      basementCapM,
+      uSub,
+    });
+
+    const rawP10Hr = factorP10 > 0 ? recYieldHr * factorP10 * (1 - spread) : 0;
+    const rawP90Hr = recYieldHr * Math.max(factorP90, 0.05) * (1 + spread);
+    const yieldP10Hr = Math.min(yieldHr, roundTo(Math.max(0, rawP10Hr), 1));
+    const yieldP90Hr = Math.max(yieldHr, roundTo(rawP90Hr, 1));
+
+    // Depth-dependent salinity (upconing / evaporite brine when over-drilling)
+    let estTdsMgL = baseTds;
+    if (depthM > recommendedDepthM) {
+      const overDepthRatio = (depthM - recommendedDepthM) / Math.max(20, recommendedDepthM * 0.45);
+      const maxSalGain = MAX_SALINITY_GAIN_BY_CODE[lithCode] ?? 0.06;
+      const steepness = lithCode === 'GUBAN' || lithCode === 'TALEEX' ? 1.9 : 1.4;
+      const salGain = maxSalGain * (1 - Math.exp(-steepness * overDepthRatio));
+      estTdsMgL = Math.round(baseTds * (1 + salGain));
+    }
+
+    const isOverDrilling = depthM > recommendedDepthM;
+    const tdsIncreasePct = baseTds > 0 ? (estTdsMgL - baseTds) / baseTds : 0;
+    const crossedWhoFairLimit = baseTds <= 1500 && estTdsMgL > 1500;
+    const salinityWarning = Boolean(
+      isOverDrilling &&
+      (((lithCode === 'GUBAN' || lithCode === 'TALEEX') && tdsIncreasePct > 0.10) ||
+        crossedWhoFairLimit)
+    );
+
+    let status;
+    let zoneLabel;
+    if (depthM < swlM + minSubmergence) {
+      status = 'marginal';
+      zoneLabel = 'Dry-Run Risk';
+    } else if (salinityWarning) {
+      status = 'risk';
+      zoneLabel = 'Salinity Risk';
+    } else if (
+      depthM === recommendedDepthM ||
+      Math.abs(depthM - recommendedDepthM) <= recommendedDepthM * 0.03
+    ) {
+      status = 'optimal';
+      zoneLabel = 'Recommended Optimal';
+    } else if (depthM < recommendedDepthM) {
+      status = 'partial';
+      zoneLabel = 'Partial Penetration';
+    } else {
+      status = 'diminishing';
+      zoneLabel = 'Diminishing Returns';
+    }
+
+    const costPerM3Hr = yieldHr > 0 ? Math.round(estWellCostUsd / yieldHr) : null;
+    let advisory;
+    if (status === 'marginal') {
+      const subM = roundTo(depthM - swlM, 1);
+      advisory = `Minimal ${subM} m saturated submergence risks pump dry-running during drawdown; extend to ${recommendedDepthM} m for full ${recYieldHr} m³/hr design yield.`;
+    } else if (status === 'risk') {
+      const reason =
+        lithCode === 'GUBAN'
+          ? 'coastal seawater upconing'
+          : lithCode === 'TALEEX'
+            ? 'evaporite brine dissolution'
+            : 'WHO 1,500 mg/L potability threshold exceeded';
+      advisory = `Over-drilling ${depthM - recommendedDepthM} m past optimal elevates TDS to ~${formatInt(estTdsMgL)} mg/L (${reason}) for minimal extra yield.`;
+    } else if (status === 'optimal') {
+      advisory = `Captures the full ${lithCode} target horizon at ${recommendedDepthM} m for ${yieldHr} m³/hr (${formatInt(yieldDay)} m³/day) at $${formatInt(costPerM3Hr)} per m³/hr unit CapEx.`;
+    } else if (status === 'partial') {
+      const savedUsd = Math.abs(costDeltaUsd);
+      const untappedHr = roundTo(Math.max(0, recYieldHr - yieldHr), 1);
+      advisory = `Partial ${pctOfRecommended}% penetration yields ${yieldHr} m³/hr (${formatInt(yieldDay)} m³/day) and saves $${formatInt(savedUsd)} upfront, leaving ${untappedHr} m³/hr untapped.`;
+    } else {
+      const extraDepthM = depthM - recommendedDepthM;
+      const extraYieldHr = roundTo(Math.max(0, yieldHr - recYieldHr), 1);
+      const capNote = depthM >= basementCapM ? ` (flattened at ${basementCapM} m basement cap)` : '';
+      advisory = `Drilling ${extraDepthM} m beyond optimal adds $${formatInt(costDeltaUsd)} in well CapEx for only +${extraYieldHr} m³/hr diminishing gain${capNote}.`;
+    }
+
+    return {
+      depthM,
+      swlM,
+      recommendedDepthM,
+      basementCapM,
+      lithCode,
+      yieldHr,
+      yieldDay,
+      yieldP10Hr,
+      yieldP90Hr,
+      pctOfRecommended,
+      status,
+      zoneLabel,
+      estTdsMgL,
+      salinityWarning,
+      estWellCostUsd,
+      recommendedWellCostUsd,
+      costDeltaUsd,
+      costPerM3Hr,
+      advisory,
+    };
+  }
+
+  function buildYieldDepthCurve(site, steps = 72) {
+    const safeSite = resolveSafeSite(site);
+    const swlM = roundTo(Math.max(0, Number(safeSite.swl) || 0), 1);
+    const recommendedDepthM = Math.max(Math.round(swlM) + 1, Math.round(Number(safeSite.drillDepth) || swlM + 15));
+    const recommendedYieldHr = roundTo(Math.max(0.2, Number(safeSite.yieldHr) || 0.2), 1);
+    const lithCode = safeSite.lithology?.code || 'PEDIMENT';
+    const basementCapM = resolveBasementCapM(safeSite, recommendedDepthM, lithCode);
+
+    const rawSpan = Math.max(80, recommendedDepthM * 1.45, recommendedDepthM + 25);
+    const maxDepthM = Math.min(550, Math.max(80, Math.ceil(rawSpan / 10) * 10));
+    const count = clamp(Math.round(Number(steps) || 72), 16, 200);
+
+    const depthSet = new Set([
+      0,
+      Math.max(0, Math.floor(swlM)),
+      Math.max(0, Math.round(swlM)),
+      Math.min(maxDepthM, Math.ceil(swlM)),
+      recommendedDepthM,
+      maxDepthM,
+    ]);
+
+    for (let i = 0; i < count; i++) {
+      const d = Math.round((i / (count - 1)) * maxDepthM);
+      depthSet.add(clamp(d, 0, maxDepthM));
+    }
+
+    const sortedDepths = [...depthSet].sort((a, b) => a - b);
+    const points = sortedDepths.map((d) => predictYieldAtDepth(safeSite, d));
+
+    let maxYieldHr = recommendedYieldHr;
+    for (const pt of points) {
+      if (pt.yieldP90Hr > maxYieldHr) maxYieldHr = pt.yieldP90Hr;
+      if (pt.yieldHr > maxYieldHr) maxYieldHr = pt.yieldHr;
+    }
+    maxYieldHr = roundTo(Math.max(1, maxYieldHr), 1);
+
+    const milestoneDepths = [
+      Math.max(Math.round(swlM) + 1, Math.round(swlM + 0.5 * (recommendedDepthM - swlM))),
+      Math.max(Math.round(swlM) + 1, Math.round(swlM + 0.75 * (recommendedDepthM - swlM))),
+      recommendedDepthM,
+      Math.min(maxDepthM, Math.round(recommendedDepthM * 1.25)),
+    ];
+    const milestones = milestoneDepths.map((d) => predictYieldAtDepth(safeSite, d));
+
+    return {
+      maxDepthM,
+      maxYieldHr,
+      swlM,
+      recommendedDepthM,
+      recommendedYieldHr,
+      basementCapM,
+      lithCode,
+      points,
+      milestones,
+    };
+  }
+
   function calculateEconomics(site, params = {}) {
     const targetDailyM3 = Math.max(1, Number(params.targetDailyM3) || 250);
     const pumpHoursPerDay = clamp(Number(params.pumpHoursPerDay) || 8, 1, 24);
     const tankerPricePerM3 = Math.max(0.25, Number(params.tankerPricePerM3) || 4.5);
 
-    const safeSite = site && site.inBounds ? site : samplePoint(9.71, 44.08);
-    const siteYieldHr = Math.max(0.5, safeSite.yieldHr || 1);
-    const siteYieldDay = Math.max(2, safeSite.yieldDay || siteYieldHr * 20);
-    const perWellDailyM3 = Math.max(2, Math.min(siteYieldDay, siteYieldHr * pumpHoursPerDay));
+    const safeSite = resolveSafeSite(site);
+    const recommendedDepthM = Math.round(safeSite.drillDepth);
+    const drillingCostPerM = safeSite.lithology?.drilling_cost_per_m ?? 175;
+
+    const rawCustomDepth = toFiniteOrNull(params.customDepthM);
+    const hasCustomDepth = rawCustomDepth !== null && rawCustomDepth >= 0;
+
+    let targetDepthM = recommendedDepthM;
+    let siteYieldHr = Math.max(0.5, safeSite.yieldHr || 1);
+    let siteYieldDay = Math.max(2, safeSite.yieldDay || siteYieldHr * 20);
+    let isCustomDepth = false;
+    let depthStatus = 'optimal';
+
+    if (hasCustomDepth) {
+      const pred = predictYieldAtDepth(safeSite, rawCustomDepth);
+      if (pred.yieldHr <= 0) {
+        const dryDrillCostUsd = Math.round(pred.depthM * drillingCostPerM);
+        const surveyCostUsd = 2800;
+        return {
+          isDry: true,
+          isCustomDepth: true,
+          wellsNeeded: 0,
+          targetDepthM: pred.depthM,
+          recommendedDepthM,
+          effectiveYieldHr: 0,
+          effectiveYieldDay: 0,
+          tdhM: 0,
+          pumpKw: 0,
+          solarKwp: 0,
+          drillingCostUsd: dryDrillCostUsd,
+          casingCostUsd: 0,
+          pumpSolarCostUsd: 0,
+          surveyCostUsd,
+          totalCapexUsd: dryDrillCostUsd + surveyCostUsd,
+          annualOmUsd: 0,
+          lcowPerM3: null,
+          annualTankerSavingsUsd: 0,
+          paybackMonths: 999,
+          viabilityLabel: 'Dry Borehole (Above SWL)',
+          depthStatus: pred.status,
+        };
+      }
+
+      targetDepthM = pred.depthM;
+      siteYieldHr = pred.yieldHr;
+      siteYieldDay = pred.yieldDay;
+      isCustomDepth = Math.abs(pred.depthM - recommendedDepthM) >= 1;
+      depthStatus = pred.status;
+    }
+
+    const perWellDailyM3 = Math.max(
+      hasCustomDepth ? 0.5 : 2,
+      Math.min(siteYieldDay, siteYieldHr * pumpHoursPerDay)
+    );
     const wellsNeeded = Math.max(1, Math.ceil(targetDailyM3 / perWellDailyM3));
 
-    const targetDepthM = Math.round(safeSite.drillDepth);
     const availableSubmergence = Math.max(5, targetDepthM - safeSite.swl);
     const drawdownM = Math.min(25, availableSubmergence * 0.35);
     const staticAndFrictionHeadM = 18; // riser losses + elevated tank head
@@ -920,7 +1364,6 @@ export function createHydroMath(gridData, vectorsData) {
     // Somaliland solar array oversizing factor (~1.45x motor kW for 5.8 PSH + inverter/temp derate)
     const solarKwp = roundTo(pumpKw * 1.45, 2);
 
-    const drillingCostPerM = safeSite.lithology?.drilling_cost_per_m ?? 175;
     const drillingCostUsd = Math.round(wellsNeeded * targetDepthM * drillingCostPerM);
     const casingCostUsd = Math.round(wellsNeeded * targetDepthM * 68);
     const pumpSolarCostUsd = Math.round(
@@ -950,8 +1393,14 @@ export function createHydroMath(gridData, vectorsData) {
     }
 
     return {
+      isDry: false,
+      isCustomDepth,
       wellsNeeded,
       targetDepthM,
+      recommendedDepthM,
+      effectiveYieldHr: siteYieldHr,
+      effectiveYieldDay: siteYieldDay,
+      depthStatus,
       tdhM,
       pumpKw,
       solarKwp,
@@ -1258,6 +1707,7 @@ export function createHydroMath(gridData, vectorsData) {
           tier2_nearest_ves_dist_km: site.tier2?.nearestVes?.distKm ?? null,
           tier2_deep_basin_role: site.tier2?.deepBasinRole ?? null,
           tier2_custom_calibrated: site.tier2?.customCalibrated ?? false,
+          yield_vs_depth_milestones: site.inBounds ? buildYieldDepthCurve(site).milestones : [],
         },
       });
     }
@@ -1428,6 +1878,8 @@ export function createHydroMath(gridData, vectorsData) {
     inBounds,
     samplePoint,
     sampleTransect,
+    predictYieldAtDepth,
+    buildYieldDepthCurve,
     calculateEconomics,
     getRegionalMetrics,
     getExplorationTargets,

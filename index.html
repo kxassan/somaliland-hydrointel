@@ -23,7 +23,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 
     <!-- App Stylesheet -->
-    <link rel="stylesheet" href="./css/app.css?v=20261208m11">
+    <link rel="stylesheet" href="./css/app.css?v=20261210d1">
 
     <!-- Three.js ESM Import Map -->
     <script type="importmap">
@@ -452,6 +452,48 @@
                         </article>
                     </div>
 
+                    <!-- Interactive Yield vs. Drill Depth Curve & Simulator -->
+                    <div class="section-card yield-depth-card">
+                        <div class="section-card-head">
+                            <h3><i class="fa-solid fa-chart-area" aria-hidden="true"></i> Yield vs. Drill Depth</h3>
+                            <span id="yd-status-badge" class="yd-status-badge yd-status-optimal">Recommended Optimal</span>
+                        </div>
+                        <div class="yd-canvas-wrap">
+                            <canvas id="yield-depth-canvas" aria-label="Predicted borehole yield versus drilling depth curve"></canvas>
+                        </div>
+                        <div class="yd-controls">
+                            <div class="yd-controls-row">
+                                <label for="yd-depth-slider">Simulated Drill Depth</label>
+                                <strong id="yd-depth-readout" class="mono-val">-- m</strong>
+                                <div class="yd-actions">
+                                    <button type="button" id="btn-yd-reset" class="mini-action-btn yd-btn-reset">Reset</button>
+                                    <button type="button" id="btn-yd-apply-capex" class="mini-action-btn yd-btn-capex">Use in CapEx</button>
+                                </div>
+                            </div>
+                            <input id="yd-depth-slider" type="range" min="0" max="300" step="5" value="180" class="econ-range yd-range" aria-label="Simulated drill depth in meters">
+                        </div>
+                        <div class="yd-stats-grid">
+                            <div class="mini-stat">
+                                <span>Expected Yield</span>
+                                <strong id="yd-yield-hr" class="mono-val">-- m³/hr</strong>
+                            </div>
+                            <div class="mini-stat">
+                                <span>Daily Output</span>
+                                <strong id="yd-yield-day" class="mono-val">-- m³/day</strong>
+                            </div>
+                            <div class="mini-stat">
+                                <span>% of Optimal</span>
+                                <strong id="yd-pct-opt" class="mono-val">--%</strong>
+                            </div>
+                            <div class="mini-stat">
+                                <span>Est. Well Cost</span>
+                                <strong id="yd-well-cost" class="mono-val">$--</strong>
+                                <span id="yd-cost-delta" class="yd-cost-delta mono-val">Baseline</span>
+                            </div>
+                        </div>
+                        <div id="yd-advisory" class="yd-advisory">Select a site or scrub the depth curve to inspect partial-penetration yield and drilling cost tradeoffs.</div>
+                    </div>
+
                     <!-- Water-Balance Recharge & Kriging Confidence Strip -->
                     <div class="tier1-confidence-strip" aria-label="Water-Balance Recharge and Kriging Confidence">
                         <div class="t1-strip-item">
@@ -652,6 +694,10 @@
                         </div>
                         <div id="econ-site-context" class="econ-context-strip">
                             Site: <strong>Geed Deeble Wellfield</strong> · Target Depth <span class="mono-val">-- m</span>
+                        </div>
+                        <div id="econ-depth-override-row" class="econ-depth-banner" hidden>
+                            <span id="econ-depth-override-text">Simulated Depth: -- m (Rec: -- m)</span>
+                            <button type="button" id="btn-econ-depth-reset" class="mini-action-btn">Reset to Rec.</button>
                         </div>
 
                         <div class="econ-inputs">
@@ -1196,6 +1242,11 @@
                         <h3>7. Tier-2 Crustal Aeromagnetics, Seismic Stratigraphy &amp; Live Field Ingestion</h3>
                         <p>Deep basin architecture fuses real NOAA NCEI EMAG2v3 2-arc-minute crustal magnetic anomalies (nT) and horizontal magnetic gradient (nT/km) with Somaliland rift Bouguer/seismic literature to model depth to Precambrian Crystalline Basement down to 3,500 m beneath Eocene Auradu/Karkar/Taleex formations and Mesozoic Yesomma/Adigrat Sandstone in Berbera, Odewayne, and Nugaal grabens (Deep Seismic 0–3.5 km cross-sections). Field teams can upload proprietary borehole CSV logs or load 6 regional MoWRD field wells spanning all 6 regions to execute client-side spherical-variogram Ordinary Kriging re-calibration and view live Before vs. After LOOCV accuracy improvements.</p>
                     </section>
+
+                    <section class="method-section">
+                        <h3>8. Yield vs. Drill Depth Partial-Penetration Model</h3>
+                        <p>Borehole yield sensitivity from 0 m to maximum target depth models partial penetration below the Static Water Level (SWL) via normalized saturated penetration u = (z − SWL) / (z_rec − SWL) and a top-submergence ramp over min(8, max(3, 0.15·(z_rec − SWL))) m. Formation inflow follows lithology-calibrated exponents (ALLUV/GUBAN u^0.75, BASEMENT u^0.85, TALEEX u^1.10, GD_BASIN u^1.18, AURADU/KARKAR u^1.38 with karst weighting, and VOLC_ART sub-basalt sigmoid near u = 0.55). Over-drilling beyond z_rec follows an asymptotic gain 1 + Δ_max·(1 − exp(−2.5·overRatio)) capped at crystalline basement (+3% to +14% by lithology) while modeling coastal/evaporite TDS escalation (GUBAN up to +65%, TALEEX up to +38%); ±σ P10–P90 ribbons combine SWL_P90/SWL_P10 bounds with ±14–22% hydraulic spread.</p>
+                    </section>
                 </div>
 
                 <footer class="dialog-footer">
@@ -1265,6 +1316,10 @@
                         <td id="print-tier2-mag-base">--</td>
                         <th>Transmissivity &amp; Hydraulic K</th>
                         <td id="print-tier2-trans">--</td>
+                    </tr>
+                    <tr>
+                        <th>Yield vs. Drill Depth Sensitivity</th>
+                        <td colspan="3" id="print-yield-depth-sensitivity">--</td>
                     </tr>
                 </tbody>
             </table>
@@ -1348,6 +1403,6 @@
         </footer>
     </section>
 
-    <script type="module" src="./js/main.js?v=20261208m11"></script>
+    <script type="module" src="./js/main.js?v=20261210d1"></script>
 </body>
 </html>
