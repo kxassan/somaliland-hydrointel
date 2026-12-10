@@ -176,8 +176,23 @@ function getFeasibilityClass(grade) {
   const g = String(grade || '').toLowerCase();
   if (g.includes('high viability') || g.includes('bankable')) return 'badge-high';
   if (g.includes('good') || g.includes('viable')) return 'badge-medium';
-  if (g.includes('moderate')) return 'badge-marginal';
+  if (g.includes('moderate') || g.includes('seasonal') || g.includes('drought')) return 'badge-marginal';
   return 'badge-low';
+}
+
+function getYdReliabilityClass(reliability, status) {
+  const rel = String(reliability || '').toLowerCase();
+  if (status === 'dry' || rel === 'dry') return 'yd-rel-dry';
+  if (
+    rel.includes('seasonal') ||
+    rel.includes('drought') ||
+    status === 'perched' ||
+    status === 'vadose' ||
+    status === 'confining'
+  ) {
+    return 'yd-rel-seasonal';
+  }
+  return 'yd-rel-permanent';
 }
 
 function getWhoClass(grade) {
@@ -458,6 +473,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     ydStratumStrip: document.getElementById('yd-stratum-strip'),
     ydStratumDot: document.getElementById('yd-stratum-dot'),
     ydStratumName: document.getElementById('yd-stratum-name'),
+    ydReliabilityTag: document.getElementById('yd-reliability-tag'),
     ydStratumK: document.getElementById('yd-stratum-k'),
     ydYieldHr: document.getElementById('yd-yield-hr'),
     ydYieldDay: document.getElementById('yd-yield-day'),
@@ -1503,7 +1519,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
     if (dom.printYieldDepthSensitivity) {
       const milestones =
         currentYieldDepthCurve?.milestones ||
-        hydroMath?.buildYieldDepthCurve?.(currentSite, 84)?.milestones ||
+        hydroMath?.buildYieldDepthCurve?.(currentSite, 88)?.milestones ||
         [];
       if (milestones.length) {
         const labels = ['~50% Sat', '~75% Sat', '100% Rec', '+25% Deep'];
@@ -1665,20 +1681,32 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
 
     const swlM = Number(curve.swlM) || 0;
     const wslM = Number.isFinite(Number(curve.wslM)) ? Math.max(swlM, Number(curve.wslM)) : swlM;
-    const hasCaprock = wslM > swlM + 2;
+    const drySurfaceM = Number.isFinite(Number(curve.drySurfaceM))
+      ? clamp(Number(curve.drySurfaceM), 0, swlM)
+      : 0;
+    const perchedZone = curve.perchedZone || null;
+    const hasPerched = Boolean(
+      perchedZone?.hasPerched && Number(perchedZone.bottomM) > drySurfaceM
+    );
+    const perchedBaseM = hasPerched
+      ? clamp(Number(perchedZone.bottomM), drySurfaceM, swlM)
+      : drySurfaceM;
+    const hasCaprock = Boolean(curve.isConfined && wslM > swlM + 2);
+    const xDryEnd = xOf(drySurfaceM);
+    const xPerchedEnd = xOf(perchedBaseM);
     const xSwl = xOf(swlM);
     const xWsl = xOf(wslM);
     const layers = Array.isArray(curve.layers) ? curve.layers : [];
 
-    // Subtle translucent vertical background bands inside main plot for subsurface strata
+    // Subtle translucent vertical background bands inside main plot for deep subsurface strata
     for (const layer of layers) {
       const lx0 = xOf(layer.topM);
       const lx1 = xOf(layer.bottomM);
       const lw = lx1 - lx0;
       if (lw <= 0.4) continue;
-      if (layer.isProductive || layer.isConfining) {
+      if (layer.isProductive && layer.topM >= wslM - 0.1) {
         ctx.save();
-        ctx.globalAlpha = layer.isConfining ? 0.05 : 0.08;
+        ctx.globalAlpha = 0.08;
         ctx.fillStyle = layer.color || '#38bdf8';
         ctx.fillRect(lx0, pad.top, lw, plotH);
         ctx.restore();
@@ -1695,28 +1723,62 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
       }
     }
 
-    // Shaded Unsat. / Dry zone [0, swlM]
-    const dryW = Math.max(0, xSwl - pad.left);
+    // [0, drySurfaceM]: Dry surface crust tint
+    const dryW = Math.max(0, xDryEnd - pad.left);
     if (dryW > 1) {
-      ctx.fillStyle = 'rgba(244, 63, 94, 0.09)';
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.14)';
       ctx.fillRect(pad.left, pad.top, dryW, plotH);
       if (dryW >= 24) {
         ctx.save();
         ctx.font = '600 9.5px "Inter", sans-serif';
-        ctx.fillStyle = 'rgba(253, 164, 175, 0.64)';
+        ctx.fillStyle = 'rgba(253, 164, 175, 0.75)';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        const dryText = dryW >= 68 ? 'Unsat. / Dry' : 'Dry';
-        ctx.fillText(dryText, pad.left + dryW / 2, pad.top + plotH * 0.55);
+        ctx.fillText('Dry', pad.left + dryW / 2, pad.top + plotH * 0.55);
         ctx.restore();
       }
     }
 
-    // Shaded Confining Caprock zone [swlM, wslM] when WSL > SWL + 2
+    // [drySurfaceM, perchedBaseM]: Shallow perched lens tint when present
+    if (hasPerched) {
+      const perchedW = Math.max(0, xPerchedEnd - xDryEnd);
+      if (perchedW > 1) {
+        ctx.fillStyle = 'rgba(20, 184, 166, 0.10)';
+        ctx.fillRect(xDryEnd, pad.top, perchedW, plotH);
+        if (perchedW >= 42) {
+          ctx.save();
+          ctx.font = '600 9.5px "Inter", sans-serif';
+          ctx.fillStyle = 'rgba(94, 234, 212, 0.78)';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('Perched', xDryEnd + perchedW / 2, pad.top + plotH * 0.62);
+          ctx.restore();
+        }
+      }
+    }
+
+    // [perchedBaseM, swlM] (or [drySurfaceM, swlM] when !hasPerched): Vadose / capillary tint
+    const vadoseStartX = hasPerched ? xPerchedEnd : xDryEnd;
+    const vadoseW = Math.max(0, xSwl - vadoseStartX);
+    if (vadoseW > 1) {
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.05)';
+      ctx.fillRect(vadoseStartX, pad.top, vadoseW, plotH);
+      if (vadoseW >= 42) {
+        ctx.save();
+        ctx.font = '600 9.5px "Inter", sans-serif';
+        ctx.fillStyle = 'rgba(203, 213, 225, 0.58)';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('Vadose', vadoseStartX + vadoseW / 2, pad.top + plotH * 0.55);
+        ctx.restore();
+      }
+    }
+
+    // [swlM, wslM]: Confining Caprock zone when confined and WSL > SWL + 2
     if (hasCaprock) {
       const capW = Math.max(0, xWsl - xSwl);
       if (capW > 1) {
-        ctx.fillStyle = 'rgba(100, 116, 139, 0.22)';
+        ctx.fillStyle = 'rgba(100, 116, 139, 0.20)';
         ctx.fillRect(xSwl, pad.top, capW, plotH);
         if (capW >= 22) {
           ctx.save();
@@ -1724,8 +1786,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
           ctx.fillStyle = 'rgba(226, 232, 240, 0.72)';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          const capText = capW >= 44 ? 'Caprock' : 'Cap';
-          ctx.fillText(capText, xSwl + capW / 2, pad.top + plotH * 0.55);
+          ctx.fillText('Cap', xSwl + capW / 2, pad.top + plotH * 0.55);
           ctx.restore();
         }
       }
@@ -1987,6 +2048,9 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
       const yAct = yOf(pred.yieldHr);
       const statusColors = {
         dry: '#f43f5e',
+        perched: '#14b8a6',
+        vadose: '#f59e0b',
+        confining: '#8b5cf6',
         marginal: '#f97316',
         partial: '#38bdf8',
         optimal: '#10b981',
@@ -2096,6 +2160,12 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
         dom.ydStratumName.textContent = layerName;
       }
     }
+    if (dom.ydReliabilityTag) {
+      const relText =
+        pred.reliability || (pred.status === 'dry' ? 'Dry' : 'Permanent Regional');
+      dom.ydReliabilityTag.textContent = relText;
+      dom.ydReliabilityTag.className = `yd-reliability-tag ${getYdReliabilityClass(relText, pred.status)}`;
+    }
     if (dom.ydStratumK) {
       const kRaw = Number(activeLayer?.kMDay);
       const kVal = Number.isFinite(kRaw) ? formatNum(kRaw, kRaw >= 1 ? 2 : 3) : '--';
@@ -2136,7 +2206,7 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
 
   function renderYieldDepthSection(site) {
     if (!site?.inBounds || !hydroMath?.buildYieldDepthCurve) return;
-    currentYieldDepthCurve = hydroMath.buildYieldDepthCurve(site, 84);
+    currentYieldDepthCurve = hydroMath.buildYieldDepthCurve(site, 88);
     if (dom.ydDepthSlider) {
       dom.ydDepthSlider.min = '0';
       dom.ydDepthSlider.max = String(currentYieldDepthCurve.maxDepthM);
@@ -2195,7 +2265,11 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
       const effectiveYieldHr = Number.isFinite(Number(econ.effectiveYieldHr))
         ? econ.effectiveYieldHr
         : currentSite.yieldHr;
-      dom.econSiteContext.innerHTML = `Site: <strong>${escapeHtml(locName)}</strong> · Depth <span class="mono-val">${formatNum(econ.targetDepthM)} m</span> · Yield <span class="mono-val">${formatNum(effectiveYieldHr, 1)} m³/hr</span>`;
+      const relNote =
+        econ.isCustomDepth && econ.reliability && econ.reliability !== 'Permanent Regional'
+          ? ` · ${escapeHtml(econ.reliability)}`
+          : '';
+      dom.econSiteContext.innerHTML = `Site: <strong>${escapeHtml(locName)}</strong> · Depth <span class="mono-val">${formatNum(econ.targetDepthM)} m</span> · Yield <span class="mono-val">${formatNum(effectiveYieldHr, 1)} m³/hr</span>${relNote}`;
     }
 
     if (dom.econDepthOverrideRow) {

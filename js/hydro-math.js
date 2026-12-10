@@ -104,6 +104,99 @@ const MAX_SALINITY_GAIN_BY_CODE = {
   PEDIMENT: 0.06,
 };
 
+const PERCHED_CONFIG_BY_CODE = {
+  GD_BASIN: {
+    dryRange: [6, 9],
+    baseRange: [20, 29],
+    swlBuffer: 4,
+    name: 'Perched Wadi Alluvium',
+    shortLabel: 'Perched',
+    color: '#14b8a6',
+    salinityFactor: 1.0,
+    peakFn: (p, _f, rec) => Math.min(8.0, rec * 0.42, 1.8 + 4.8 * p),
+  },
+  ALLUV: {
+    dryRange: [4, 7],
+    baseRange: [12, 18],
+    swlBuffer: 3,
+    name: 'Perched Togga Sand',
+    shortLabel: 'Perched',
+    color: '#14b8a6',
+    salinityFactor: 1.0,
+    peakFn: (p, _f, rec) => Math.min(8.0, rec * 0.42, 2.0 + 4.5 * p),
+  },
+  AURADU: {
+    dryRange: [5, 9],
+    baseRange: [17, 25],
+    swlBuffer: 4,
+    name: 'Auradu Epikarst Lens (Perched)',
+    shortLabel: 'Epikarst',
+    color: '#0d9488',
+    salinityFactor: 1.0,
+    peakFn: (p, f) => 0.8 + 2.6 * clamp(0.6 * p + 0.4 * f, 0, 1),
+  },
+  VOLC_ART: {
+    dryRange: [5, 9],
+    baseRange: [16, 23],
+    swlBuffer: 4,
+    name: 'Weathered Basalt Regolith (Perched)',
+    shortLabel: 'Perched Reg.',
+    color: '#14b8a6',
+    salinityFactor: 1.0,
+    peakFn: (p) => 0.6 + 1.9 * p,
+  },
+  TALEEX: {
+    dryRange: [6, 10],
+    baseRange: [17, 25],
+    swlBuffer: 4,
+    name: 'Gypsum-Perched Shallow Lens',
+    shortLabel: 'Perched',
+    color: '#2dd4bf',
+    salinityFactor: 1.25,
+    peakFn: (p) => 0.5 + 1.7 * p,
+  },
+  KARKAR: {
+    dryRange: [8, 13],
+    baseRange: [20, 29],
+    swlBuffer: 4,
+    name: 'Caliche / Red-Soil Perched Pocket',
+    shortLabel: 'Perched',
+    color: '#14b8a6',
+    salinityFactor: 1.0,
+    peakFn: (p) => 0.3 + 1.3 * p,
+  },
+  GUBAN: {
+    dryRange: [4, 7],
+    baseRange: [12, 18],
+    swlBuffer: 3,
+    name: 'Shallow Coastal Sand Lens',
+    shortLabel: 'Perched',
+    color: '#14b8a6',
+    salinityFactor: 1.05,
+    peakFn: (p) => 1.0 + 2.5 * p,
+  },
+  BASEMENT: {
+    dryRange: [5, 9],
+    baseRange: [16, 24],
+    swlBuffer: 4,
+    name: 'Basal Saprolite Regolith (Perched)',
+    shortLabel: 'Saprolite',
+    color: '#0d9488',
+    salinityFactor: 1.0,
+    peakFn: (p, f) => 0.3 + 1.5 * clamp(0.55 * p + 0.45 * f, 0, 1),
+  },
+  PEDIMENT: {
+    dryRange: [5, 9],
+    baseRange: [16, 23],
+    swlBuffer: 4,
+    name: 'Perched Pediment Regolith',
+    shortLabel: 'Perched',
+    color: '#14b8a6',
+    salinityFactor: 1.0,
+    peakFn: (p) => 0.5 + 1.8 * p,
+  },
+};
+
 function smoothstep01(t) {
   const x = clamp(t, 0, 1);
   return x * x * (3 - 2 * x);
@@ -988,6 +1081,28 @@ export function createHydroMath(gridData, vectorsData) {
     const vesBasalLayer = vesAnchored ? vesLayers[vesLayers.length - 1] : null;
     const vesCapLayer = vesAnchored && vesLayers.length > 1 ? vesLayers[1] : null;
 
+    const twiNorm = clamp(((Number(safeSite.twi) || 6) - 4) / 10, 0, 1);
+    const rechargeNorm = clamp((Number(safeSite.tier1?.rechargeMmYr) || 18) / 55, 0, 1);
+    const moistureNorm = clamp(((Number(safeSite.sat?.ndvi) || 0.12) - 0.05) / 0.25, 0, 1);
+    const clayLensFactor = clamp(1 - Math.abs((Number(safeSite.tier1?.soilClayPct) || 24) - 26) / 30, 0.35, 1);
+    const fractureNorm = clamp((Number(safeSite.sat?.lineamentDensity) || 35) / 100, 0, 1);
+    const slopePenalty = clamp(1 - (Number(safeSite.slope) || 0) / 18, 0.25, 1);
+    const perchedIndex = clamp(
+      (0.30 * twiNorm + 0.25 * rechargeNorm + 0.20 * moistureNorm + 0.15 * clayLensFactor + 0.10 * fractureNorm) *
+        slopePenalty,
+      0.12,
+      1
+    );
+
+    const perchedCfg = PERCHED_CONFIG_BY_CODE[lithCode] || PERCHED_CONFIG_BY_CODE.PEDIMENT;
+    const hasPerched = swlM > 14;
+    let drySurfaceM;
+    let perchedBaseM;
+    let peakYieldHr = 0;
+    let droughtP10Hr = 0;
+    let wetP90Hr = 0;
+    let perchedZone;
+
     let wslM = swlM;
     let isConfined = false;
     const rawSpecs = [];
@@ -999,6 +1114,131 @@ export function createHydroMath(gridData, vectorsData) {
       rawSpecs.push({ ...spec, topM: top, bottomM: bottom });
     };
 
+    if (hasPerched) {
+      const [dryMin, dryMax] = perchedCfg.dryRange;
+      const [baseMin, baseMax] = perchedCfg.baseRange;
+      const rawDry = dryMax - (dryMax - dryMin) * perchedIndex;
+      drySurfaceM = roundTo(
+        Math.min(rawDry, Math.max(2.5, swlM - perchedCfg.swlBuffer - 2.5)),
+        1
+      );
+      const rawBase = baseMin + (baseMax - baseMin) * perchedIndex;
+      perchedBaseM = roundTo(
+        clamp(rawBase, drySurfaceM + 2, swlM - perchedCfg.swlBuffer),
+        1
+      );
+      const rawPeak = perchedCfg.peakFn(perchedIndex, fractureNorm, recYieldHr);
+      peakYieldHr = roundTo(clamp(rawPeak, 0.1, recYieldHr * 0.75), 1);
+      droughtP10Hr =
+        peakYieldHr < 1.2
+          ? 0
+          : roundTo(peakYieldHr * clamp(0.12 + 0.25 * rechargeNorm, 0.12, 0.36), 1);
+      wetP90Hr = roundTo(peakYieldHr * clamp(1.55 + 0.25 * rechargeNorm, 1.55, 1.80), 1);
+
+      perchedZone = {
+        hasPerched: true,
+        topM: drySurfaceM,
+        bottomM: perchedBaseM,
+        peakYieldHr,
+        droughtP10Hr,
+        wetP90Hr,
+        name: perchedCfg.name,
+        shortLabel: perchedCfg.shortLabel,
+        salinityFactor: perchedCfg.salinityFactor,
+        perchedIndex: roundTo(perchedIndex, 3),
+      };
+
+      pushSpec({
+        name: 'Dry Topsoil & Caliche Crust',
+        shortLabel: 'Dry Crust',
+        rockType: 'dry_surface',
+        topM: 0,
+        bottomM: drySurfaceM,
+        kRel: 0,
+        fixedKMDay: 0,
+        salinityFactor: 1.0,
+        color: '#57534e',
+        isConfining: false,
+        isProductive: false,
+        isPerched: false,
+      });
+      pushSpec({
+        name: perchedCfg.name,
+        shortLabel: perchedCfg.shortLabel,
+        rockType: 'perched',
+        topM: drySurfaceM,
+        bottomM: perchedBaseM,
+        kRel: 0,
+        fixedKMDay: roundTo(clamp(0.4 + 3.6 * (peakYieldHr / 8.0), 0.4, 4.0), 2),
+        salinityFactor: perchedCfg.salinityFactor,
+        color: perchedCfg.color,
+        isConfining: false,
+        isProductive: true,
+        isPerched: true,
+      });
+      pushSpec({
+        name: 'Unsaturated Vadose Zone',
+        shortLabel: 'Vadose',
+        rockType: 'vadose',
+        topM: perchedBaseM,
+        bottomM: swlM,
+        kRel: 0,
+        fixedKMDay: 0,
+        salinityFactor: 1.0,
+        color: '#475569',
+        isConfining: false,
+        isProductive: false,
+        isPerched: false,
+      });
+    } else {
+      drySurfaceM =
+        swlM <= 3.8
+          ? roundTo(Math.max(0.5, swlM * 0.5), 1)
+          : roundTo(clamp(swlM * 0.55, 2, swlM - 2), 1);
+      perchedBaseM = drySurfaceM;
+      perchedZone = {
+        hasPerched: false,
+        topM: drySurfaceM,
+        bottomM: swlM,
+        peakYieldHr: 0,
+        droughtP10Hr: 0,
+        wetP90Hr: 0,
+        name: 'Capillary / Moist Alluvial Fringe',
+        shortLabel: 'Capillary',
+        salinityFactor: 1.0,
+        perchedIndex: roundTo(perchedIndex, 3),
+      };
+
+      pushSpec({
+        name: 'Dry Surface Sand',
+        shortLabel: 'Dry Crust',
+        rockType: 'dry_surface',
+        topM: 0,
+        bottomM: drySurfaceM,
+        kRel: 0,
+        fixedKMDay: 0,
+        salinityFactor: 1.0,
+        color: '#57534e',
+        isConfining: false,
+        isProductive: false,
+        isPerched: false,
+      });
+      pushSpec({
+        name: 'Capillary / Moist Alluvial Fringe',
+        shortLabel: 'Capillary',
+        rockType: 'vadose',
+        topM: drySurfaceM,
+        bottomM: swlM,
+        kRel: 0,
+        fixedKMDay: roundTo(clamp(0.15 + 0.25 * perchedIndex, 0.1, 0.5), 2),
+        salinityFactor: 1.0,
+        color: '#64748b',
+        isConfining: false,
+        isProductive: false,
+        isPerched: false,
+      });
+    }
+
     const atPct = (pct) => roundTo(swlM + satSpan * pct, 1);
 
     switch (lithCode) {
@@ -1008,18 +1248,6 @@ export function createHydroMath(gridData, vectorsData) {
         const b1 = atPct(0.22);
         const b2 = atPct(0.44);
         const clayMult = clamp(1.15 - soilClayPct / 120, 0.65, 1.15);
-        pushSpec({
-          name: 'Vadose Alluvial Sand & Silt',
-          shortLabel: 'Vadose',
-          rockType: 'vadose',
-          topM: 0,
-          bottomM: swlM,
-          kRel: 0,
-          salinityFactor: 1.0,
-          color: '#475569',
-          isConfining: false,
-          isProductive: false,
-        });
         pushSpec({
           name: 'Upper Silty Alluvium',
           shortLabel: 'Upper Silt',
@@ -1077,18 +1305,6 @@ export function createHydroMath(gridData, vectorsData) {
         wslM = roundTo(swlM + satSpan * 0.28, 1);
         isConfined = true;
         pushSpec({
-          name: 'Weathered Basalt Regolith',
-          shortLabel: 'Regolith',
-          rockType: 'vadose',
-          topM: 0,
-          bottomM: swlM,
-          kRel: 0,
-          salinityFactor: 1.0,
-          color: '#475569',
-          isConfining: false,
-          isProductive: false,
-        });
-        pushSpec({
           name: 'Trap Basalt Confining Caprock',
           shortLabel: 'Trap Basalt',
           rockType: 'caprock',
@@ -1135,18 +1351,6 @@ export function createHydroMath(gridData, vectorsData) {
         const b1 = atPct(0.52);
         const b2 = atPct(0.90);
         const karstK = roundTo(2.15 * (0.85 + 0.45 * (lineamentDensity / 100)), 3);
-        pushSpec({
-          name: 'Caliche & Vadose Auradu',
-          shortLabel: 'Vadose Auradu',
-          rockType: 'vadose',
-          topM: 0,
-          bottomM: swlM,
-          kRel: 0,
-          salinityFactor: 1.0,
-          color: '#475569',
-          isConfining: false,
-          isProductive: false,
-        });
         pushSpec({
           name: 'Tight Massive Upper Limestone',
           shortLabel: 'Massive Cap',
@@ -1217,18 +1421,6 @@ export function createHydroMath(gridData, vectorsData) {
         isConfined = true;
         const b1 = atPct(0.54);
         pushSpec({
-          name: 'Dry Hawd Sand & Vadose Karkar',
-          shortLabel: 'Vadose Karkar',
-          rockType: 'vadose',
-          topM: 0,
-          bottomM: swlM,
-          kRel: 0,
-          salinityFactor: 1.0,
-          color: '#475569',
-          isConfining: false,
-          isProductive: false,
-        });
-        pushSpec({
           name: 'Tight Massive Carbonate Cap',
           shortLabel: 'Tight Cap',
           rockType: 'caprock',
@@ -1285,18 +1477,6 @@ export function createHydroMath(gridData, vectorsData) {
         wslM = roundTo(swlM + satSpan * 0.20, 1);
         isConfined = true;
         const b1 = atPct(0.72);
-        pushSpec({
-          name: 'Dry Gypsum Crust',
-          shortLabel: 'Gypsum Crust',
-          rockType: 'vadose',
-          topM: 0,
-          bottomM: swlM,
-          kRel: 0,
-          salinityFactor: 1.0,
-          color: '#475569',
-          isConfining: false,
-          isProductive: false,
-        });
         pushSpec({
           name: 'Impermeable Anhydrite-Gypsum Seal',
           shortLabel: 'Anhydrite Seal',
@@ -1355,18 +1535,6 @@ export function createHydroMath(gridData, vectorsData) {
         isConfined = false;
         const b1 = atPct(0.65);
         pushSpec({
-          name: 'Dry Coastal Aeolian Sand',
-          shortLabel: 'Coastal Sand',
-          rockType: 'vadose',
-          topM: 0,
-          bottomM: swlM,
-          kRel: 0,
-          salinityFactor: 1.0,
-          color: '#475569',
-          isConfining: false,
-          isProductive: false,
-        });
-        pushSpec({
           name: 'Freshwater Coastal Alluvial Lens',
           shortLabel: 'Fresh Lens',
           rockType: 'alluvium',
@@ -1411,18 +1579,6 @@ export function createHydroMath(gridData, vectorsData) {
         wslM = swlM;
         isConfined = false;
         const b1 = atPct(0.72);
-        pushSpec({
-          name: 'Dry Wadi Sand & Silt',
-          shortLabel: 'Wadi Sand',
-          rockType: 'vadose',
-          topM: 0,
-          bottomM: swlM,
-          kRel: 0,
-          salinityFactor: 1.0,
-          color: '#475569',
-          isConfining: false,
-          isProductive: false,
-        });
         pushSpec({
           name: 'Coarse Wadi Gravel Aquifer',
           shortLabel: 'Wadi Gravel',
@@ -1470,18 +1626,6 @@ export function createHydroMath(gridData, vectorsData) {
         const b1 = atPct(0.48);
         const shearK = roundTo(0.50 * (0.85 + 0.55 * (lineamentDensity / 100)), 3);
         pushSpec({
-          name: 'Dry Granitic Regolith',
-          shortLabel: 'Regolith',
-          rockType: 'vadose',
-          topM: 0,
-          bottomM: swlM,
-          kRel: 0,
-          salinityFactor: 1.0,
-          color: '#475569',
-          isConfining: false,
-          isProductive: false,
-        });
-        pushSpec({
           name: 'Weathered Saprock Fracture Zone',
           shortLabel: 'Saprock Zone',
           rockType: 'saprock',
@@ -1526,18 +1670,6 @@ export function createHydroMath(gridData, vectorsData) {
         wslM = swlM;
         isConfined = false;
         const b1 = atPct(0.62);
-        pushSpec({
-          name: 'Dry Pediment Loam & Gravel',
-          shortLabel: 'Vadose Pediment',
-          rockType: 'vadose',
-          topM: 0,
-          bottomM: swlM,
-          kRel: 0,
-          salinityFactor: 1.0,
-          color: '#475569',
-          isConfining: false,
-          isProductive: false,
-        });
         pushSpec({
           name: 'Weathered Pediment Aquifer',
           shortLabel: 'Pediment Aq.',
@@ -1626,7 +1758,7 @@ export function createHydroMath(gridData, vectorsData) {
     const tinyBasementK = Math.min(0.015, 0.012 * kScale);
 
     const layers = splitSpecs.map((spec) => {
-      let kMDay = spec.kRel * kScale;
+      let kMDay = spec.fixedKMDay !== undefined ? spec.fixedKMDay : spec.kRel * kScale;
       if (spec.isPastBasement) {
         kMDay = Math.min(kMDay, tinyBasementK);
       }
@@ -1662,6 +1794,7 @@ export function createHydroMath(gridData, vectorsData) {
         color: spec.color,
         isConfining: spec.isConfining,
         isProductive: spec.isProductive,
+        isPerched: Boolean(spec.isPerched),
       };
     });
 
@@ -1669,6 +1802,8 @@ export function createHydroMath(gridData, vectorsData) {
       lithCode,
       swlM,
       wslM,
+      drySurfaceM,
+      perchedZone,
       isConfined,
       recommendedDepthM,
       basementCapM,
@@ -1711,7 +1846,17 @@ export function createHydroMath(gridData, vectorsData) {
   }
 
   function predictYieldWithProfile(safeSite, profile, targetDepthM) {
-    const { swlM, wslM, isConfined, recommendedDepthM, basementCapM, lithCode, layers } = profile;
+    const {
+      swlM,
+      wslM,
+      drySurfaceM,
+      perchedZone,
+      isConfined,
+      recommendedDepthM,
+      basementCapM,
+      lithCode,
+      layers,
+    } = profile;
     const parsedDepth = toFiniteOrNull(targetDepthM);
     const depthM =
       parsedDepth !== null
@@ -1735,14 +1880,33 @@ export function createHydroMath(gridData, vectorsData) {
     const recommendedWellCostUsd = Math.round(recommendedDepthM * (drillingCostPerM + 68));
     const costDeltaUsd = estWellCostUsd - recommendedWellCostUsd;
     const currentLayer = findLayerAtDepth(layers, depthM);
+    const targetMinWet = Math.ceil(wslM + minSubmergence);
 
-    if (depthM <= swlM) {
-      const targetMinWet = Math.ceil(wslM + minSubmergence);
-      const deficitM = roundTo(Math.max(0, swlM - depthM), 1);
+    const hasPerched = Boolean(perchedZone?.hasPerched);
+    const perchedBaseM = hasPerched ? perchedZone.bottomM : drySurfaceM;
+    const peakYieldHr = hasPerched ? perchedZone.peakYieldHr : 0;
+    const droughtP10Hr = hasPerched ? perchedZone.droughtP10Hr : 0;
+    const wetP90Hr = hasPerched ? perchedZone.wetP90Hr : 0;
+    const p10Ratio = peakYieldHr > 0 ? droughtP10Hr / peakYieldHr : 0;
+    const p90Ratio = peakYieldHr > 0 ? wetP90Hr / peakYieldHr : 1.55;
+    const capillaryYield = roundTo(Math.min(recYieldHr * 0.18, 2.2), 1);
+    const residualAtWsl = hasPerched
+      ? roundTo(peakYieldHr * (isConfined && wslM > swlM ? 0.34 : 0.52), 1)
+      : capillaryYield;
+    const residualP10 = 0;
+    const residualP90 = hasPerched
+      ? residualAtWsl * p90Ratio
+      : roundTo(capillaryYield * 1.45, 1);
+
+    if (depthM <= drySurfaceM) {
+      const advisory = hasPerched
+        ? `Borehole terminates in dry surface soil/caliche (${depthM} m <= ${drySurfaceM} m) and yields 0 m³/hr; shallow seasonal perched water starts below ${drySurfaceM} m (~${peakYieldHr} m³/hr peak at ${perchedBaseM} m), or drill ${targetMinWet} m+ for permanent regional yield.`
+        : `Borehole terminates in dry surface sand (${depthM} m <= ${drySurfaceM} m) and yields 0 m³/hr; capillary moisture starts below ${drySurfaceM} m and regional SWL is at ${swlM} m (drill ${targetMinWet} m+ for pump submergence).`;
       return {
         depthM,
         swlM,
         wslM,
+        drySurfaceM,
         isConfined,
         recommendedDepthM,
         basementCapM,
@@ -1755,44 +1919,117 @@ export function createHydroMath(gridData, vectorsData) {
         yieldP90Hr: 0,
         pctOfRecommended: 0,
         status: 'dry',
-        zoneLabel: 'Dry · Above SWL',
+        zoneLabel: 'Dry · Surface Soil',
+        reliability: 'Dry',
         estTdsMgL: baseTds,
         salinityWarning: false,
         estWellCostUsd,
         recommendedWellCostUsd,
         costDeltaUsd,
         costPerM3Hr: null,
-        advisory: `Borehole terminates ${deficitM} m above the static water level (${swlM} m bgl) and yields 0 m³/hr; drill at least ${targetMinWet} m for pump submergence.`,
+        advisory,
       };
     }
 
     if (depthM <= wslM) {
-      const targetMinWet = Math.ceil(wslM + minSubmergence);
-      const capLeftM = roundTo(Math.max(0, wslM - depthM), 1);
+      let shallowMean = 0;
+      let shallowP10 = 0;
+      let shallowP90 = 0;
+      let status;
+      let zoneLabel;
+      let reliability;
+      let advisory;
+
+      if (hasPerched && depthM <= perchedBaseM) {
+        const t = smoothstep01((depthM - drySurfaceM) / Math.max(0.1, perchedBaseM - drySurfaceM));
+        shallowMean = peakYieldHr * t;
+        shallowP10 = shallowMean * p10Ratio;
+        shallowP90 = shallowMean * p90Ratio;
+        status = 'perched';
+        zoneLabel = 'Perched · Seasonal';
+        reliability = 'Seasonal (Drought-Prone)';
+      } else if (hasPerched) {
+        const s = smoothstep01((depthM - perchedBaseM) / Math.max(0.1, wslM - perchedBaseM));
+        shallowMean = peakYieldHr + (residualAtWsl - peakYieldHr) * s;
+        shallowP10 = droughtP10Hr * (1 - s);
+        shallowP90 = shallowMean * p90Ratio;
+        if (depthM > swlM) {
+          status = 'confining';
+          zoneLabel = 'Caprock · Perched Only';
+        } else {
+          status = 'vadose';
+          zoneLabel = 'Vadose · Perched Only';
+        }
+        reliability = 'Seasonal / Low-Reliability';
+      } else if (depthM <= swlM) {
+        const t = smoothstep01((depthM - drySurfaceM) / Math.max(0.1, swlM - drySurfaceM));
+        shallowMean = capillaryYield * t;
+        shallowP10 = 0;
+        shallowP90 = shallowMean * 1.45;
+        status = 'vadose';
+        zoneLabel = 'Capillary · Alluvial Fringe';
+        reliability = 'Seasonal / Low-Reliability';
+      } else {
+        shallowMean = capillaryYield;
+        shallowP10 = 0;
+        shallowP90 = residualP90;
+        status = 'confining';
+        zoneLabel = 'Caprock · Perched Only';
+        reliability = 'Seasonal / Low-Reliability';
+      }
+
+      const yieldHr = roundTo(Math.max(0, shallowMean), 1);
+      const yieldDay = yieldHr > 0 ? Math.max(1, Math.round(yieldHr * hrToDayRatio)) : 0;
+      const yieldP10Hr = Math.min(yieldHr, roundTo(Math.max(0, shallowP10), 1));
+      const yieldP90Hr = Math.max(yieldHr, roundTo(Math.max(0, shallowP90), 1));
+      const pctOfRecommended = Math.round((yieldHr / Math.max(0.1, recYieldHr)) * 100);
+      const shallowSalFactor = perchedZone?.salinityFactor ?? 1.0;
+      const estTdsMgL = Math.round(clamp(baseTds * shallowSalFactor, 100, 15000));
+      const { cumT: shallowCumT } = integrateTransmissivity(
+        layers,
+        drySurfaceM,
+        Math.min(depthM, hasPerched ? perchedBaseM : swlM)
+      );
+      const costPerM3Hr = yieldHr > 0 ? Math.round(estWellCostUsd / yieldHr) : null;
+
+      if (status === 'perched') {
+        advisory = `Taps ${perchedZone.name} (${drySurfaceM}–${perchedBaseM} m): ~${yieldHr} m³/hr seasonal yield (Jilaal P10 ${yieldP10Hr} m³/hr; Gu/Deyr P90 ${yieldP90Hr} m³/hr). Drill to ${recommendedDepthM} m for permanent ${recYieldHr} m³/hr regional supply.`;
+      } else if (status === 'confining') {
+        const capLeftM = roundTo(Math.max(0, wslM - depthM), 1);
+        advisory = `Inside ${currentLayer?.name || 'confining caprock'} above deep strike (${wslM} m); shallow perched drainage yields ~${yieldHr} m³/hr (low-reliability). Drill ${capLeftM} m deeper past ${wslM} m (${targetMinWet} m total) to strike the confined regional aquifer.`;
+      } else if (hasPerched) {
+        const toWslM = roundTo(Math.max(0, wslM - depthM), 1);
+        advisory = `Unsaturated vadose strata (${perchedBaseM}–${swlM} m) below perched lens; residual shallow seepage tapers to ~${yieldHr} m³/hr (P10 ${yieldP10Hr} m³/hr). Continue ${toWslM} m past ${wslM} m (${targetMinWet} m+ total) for permanent regional water.`;
+      } else {
+        advisory = `Capillary alluvial fringe (${drySurfaceM}–${swlM} m) above SWL yields ~${yieldHr} m³/hr minor seepage; extend past ${targetMinWet} m for full pump submergence and ${recYieldHr} m³/hr design yield.`;
+      }
+
       return {
         depthM,
         swlM,
         wslM,
+        drySurfaceM,
         isConfined,
         recommendedDepthM,
         basementCapM,
         lithCode,
         currentLayer,
-        cumTransmissivityM2Day: 0,
-        yieldHr: 0,
-        yieldDay: 0,
-        yieldP10Hr: 0,
-        yieldP90Hr: 0,
-        pctOfRecommended: 0,
-        status: 'dry',
-        zoneLabel: 'Dry · Confining Caprock',
-        estTdsMgL: baseTds,
+        cumTransmissivityM2Day: roundTo(shallowCumT, 2),
+        yieldHr,
+        yieldDay,
+        yieldP10Hr,
+        yieldP90Hr,
+        pctOfRecommended,
+        status,
+        zoneLabel,
+        reliability,
+        estTdsMgL,
         salinityWarning: false,
         estWellCostUsd,
         recommendedWellCostUsd,
         costDeltaUsd,
-        costPerM3Hr: null,
-        advisory: `Bit is inside ${currentLayer?.name || 'confining caprock'} below piezometric SWL (${swlM} m) and yields 0 m³/hr; drill ${capLeftM} m deeper past ${wslM} m (${targetMinWet} m total) to strike the confined aquifer.`,
+        costPerM3Hr,
+        advisory,
       };
     }
 
@@ -1825,7 +2062,12 @@ export function createHydroMath(gridData, vectorsData) {
     };
 
     const rawFactor = evaluateFactorAt(depthM);
-    const rawYieldHr = depthM === recommendedDepthM ? recYieldHr : recYieldHr * rawFactor;
+    const normRegional = clamp(rawFactor, 0, 1);
+    const evalYieldFromFactor = (f) =>
+      f <= 1
+        ? residualAtWsl + (recYieldHr - residualAtWsl) * clamp(f, 0, 1)
+        : recYieldHr * f;
+    const rawYieldHr = depthM === recommendedDepthM ? recYieldHr : evalYieldFromFactor(rawFactor);
 
     let yieldHr;
     let yieldDay;
@@ -1841,7 +2083,7 @@ export function createHydroMath(gridData, vectorsData) {
       pctOfRecommended = Math.round((yieldHr / Math.max(0.1, recYieldHr)) * 100);
     }
 
-    // Cliff-free P10/P90 uncertainty envelope (0 at <= wslM, smooth taper over [wslM, wslM + rampM])
+    // Cliff-free P10/P90 uncertainty envelope seamlessly anchored at residualP10 / residualP90 at wslM
     const swlP10 = Number.isFinite(Number(safeSite.swlP10))
       ? Number(safeSite.swlP10)
       : Math.max(2, roundTo(swlM * 0.85, 1));
@@ -1854,11 +2096,18 @@ export function createHydroMath(gridData, vectorsData) {
 
     const p10ShiftM = Math.min(Math.max(0, swlP90 - swlM), prodSpan * 0.35);
     const factorP10 = depthM > wslM + p10ShiftM ? evaluateFactorAt(depthM - p10ShiftM) : 0;
-    const rawP10Hr = factorP10 > 0 ? recYieldHr * factorP10 * (1 - spread * bandTaper) : 0;
+    const p10Weight =
+      factorP10 > 0
+        ? smoothstep01((depthM - (wslM + p10ShiftM)) / Math.max(2, rampM * 0.6))
+        : 0;
+    const regP10Target = evalYieldFromFactor(factorP10) * (1 - spread * bandTaper);
+    const rawP10Hr = residualP10 * (1 - p10Weight) + regP10Target * p10Weight;
 
     const p90BonusM = Math.max(0, swlM - swlP10) * 0.45 * bandTaper;
     const factorP90 = evaluateFactorAt(depthM + p90BonusM);
-    const rawP90Hr = recYieldHr * Math.max(rawFactor, factorP90) * (1 + spread * bandTaper);
+    const regP90Target =
+      Math.max(rawYieldHr, evalYieldFromFactor(factorP90)) * (1 + spread * bandTaper);
+    const rawP90Hr = residualP90 * (1 - normRegional) + regP90Target * normRegional;
 
     const yieldP10Hr = Math.min(yieldHr, roundTo(Math.max(0, rawP10Hr), 1));
     const yieldP90Hr = Math.max(yieldHr, roundTo(Math.max(0, rawP90Hr), 1));
@@ -1908,6 +2157,7 @@ export function createHydroMath(gridData, vectorsData) {
       status = 'diminishing';
       zoneLabel = 'Diminishing Returns';
     }
+    const reliability = 'Permanent Regional';
 
     const costPerM3Hr = yieldHr > 0 ? Math.round(estWellCostUsd / yieldHr) : null;
     let advisory;
@@ -1939,6 +2189,7 @@ export function createHydroMath(gridData, vectorsData) {
       depthM,
       swlM,
       wslM,
+      drySurfaceM,
       isConfined,
       recommendedDepthM,
       basementCapM,
@@ -1952,6 +2203,7 @@ export function createHydroMath(gridData, vectorsData) {
       pctOfRecommended,
       status,
       zoneLabel,
+      reliability,
       estTdsMgL,
       salinityWarning,
       estWellCostUsd,
@@ -1968,12 +2220,14 @@ export function createHydroMath(gridData, vectorsData) {
     return predictYieldWithProfile(safeSite, profile, targetDepthM);
   }
 
-  function buildYieldDepthCurve(site, steps = 84) {
+  function buildYieldDepthCurve(site, steps = 88) {
     const safeSite = resolveSafeSite(site);
     const profile = buildSubsurfaceProfile(safeSite);
     const {
       swlM,
       wslM,
+      drySurfaceM,
+      perchedZone,
       isConfined,
       recommendedDepthM,
       basementCapM,
@@ -1985,10 +2239,11 @@ export function createHydroMath(gridData, vectorsData) {
       layers,
     } = profile;
     const recommendedYieldHr = roundTo(Math.max(0.2, Number(safeSite.yieldHr) || 0.2), 1);
-    const count = clamp(Math.round(Number(steps) || 84), 16, 200);
+    const count = clamp(Math.round(Number(steps) || 88), 16, 200);
 
     const depthSet = new Set([
       0,
+      drySurfaceM,
       swlM,
       wslM,
       Math.min(maxDepthM, roundTo(wslM + 1, 1)),
@@ -1996,6 +2251,16 @@ export function createHydroMath(gridData, vectorsData) {
       recommendedDepthM,
       maxDepthM,
     ]);
+    if (perchedZone?.hasPerched) {
+      depthSet.add(roundTo((drySurfaceM + perchedZone.bottomM) / 2, 1));
+      depthSet.add(perchedZone.bottomM);
+      depthSet.add(roundTo((perchedZone.bottomM + swlM) / 2, 1));
+    } else {
+      depthSet.add(roundTo((drySurfaceM + swlM) / 2, 1));
+    }
+    if (isConfined && wslM > swlM) {
+      depthSet.add(roundTo((swlM + wslM) / 2, 1));
+    }
 
     for (const layer of layers) {
       depthSet.add(roundTo(clamp(layer.topM, 0, maxDepthM), 1));
@@ -2033,6 +2298,8 @@ export function createHydroMath(gridData, vectorsData) {
       maxYieldHr,
       swlM,
       wslM,
+      drySurfaceM,
+      perchedZone,
       isConfined,
       recommendedDepthM,
       recommendedYieldHr,
@@ -2064,18 +2331,22 @@ export function createHydroMath(gridData, vectorsData) {
     let siteYieldDay = Math.max(2, safeSite.yieldDay || siteYieldHr * 20);
     let isCustomDepth = false;
     let depthStatus = 'optimal';
+    let reliability = 'Permanent Regional';
+    let drySurfaceM = null;
 
     if (hasCustomDepth) {
       const pred = predictYieldAtDepth(safeSite, rawCustomDepth);
+      drySurfaceM = pred.drySurfaceM;
+      reliability = pred.reliability || 'Permanent Regional';
       if (pred.yieldHr <= 0) {
         const dryDrillCostUsd = Math.round(pred.depthM * drillingCostPerM);
         const surveyCostUsd = 2800;
         const viabilityLabel =
-          pred.zoneLabel === 'Dry · Confining Caprock'
-            ? 'Dry Borehole (Confining Caprock)'
-            : pred.depthM > pred.wslM
-              ? 'Dry Borehole (Insufficient Submergence)'
-              : 'Dry Borehole (Above SWL)';
+          pred.depthM <= pred.drySurfaceM
+            ? 'Dry Borehole (Surface Crust)'
+            : pred.depthM <= pred.wslM
+              ? 'Dry Borehole (Negligible Seepage)'
+              : 'Dry Borehole (Insufficient Submergence)';
         return {
           isDry: true,
           isCustomDepth: true,
@@ -2098,6 +2369,7 @@ export function createHydroMath(gridData, vectorsData) {
           paybackMonths: 999,
           viabilityLabel,
           depthStatus: pred.status,
+          reliability: pred.reliability || 'Dry',
         };
       }
 
@@ -2114,10 +2386,14 @@ export function createHydroMath(gridData, vectorsData) {
     );
     const wellsNeeded = Math.max(1, Math.ceil(targetDailyM3 / perWellDailyM3));
 
-    const availableSubmergence = Math.max(5, targetDepthM - safeSite.swl);
+    const effectiveSwlM =
+      targetDepthM <= safeSite.swl
+        ? Math.max(1, Math.min(targetDepthM - 2, drySurfaceM ?? targetDepthM * 0.4))
+        : safeSite.swl;
+    const availableSubmergence = Math.max(2, targetDepthM - effectiveSwlM);
     const drawdownM = Math.min(25, availableSubmergence * 0.35);
     const staticAndFrictionHeadM = 18; // riser losses + elevated tank head
-    const tdhM = Math.round(safeSite.swl + drawdownM + staticAndFrictionHeadM);
+    const tdhM = Math.round(effectiveSwlM + drawdownM + staticAndFrictionHeadM);
 
     const flowPerWellM3Hr = Math.min(siteYieldHr, targetDailyM3 / (wellsNeeded * pumpHoursPerDay));
     const flowM3Sec = flowPerWellM3Hr / 3600;
@@ -2155,6 +2431,12 @@ export function createHydroMath(gridData, vectorsData) {
     } else if (paybackMonths <= 72) {
       viabilityLabel = 'Moderate ROI';
     }
+    if (
+      (depthStatus === 'perched' || depthStatus === 'vadose' || depthStatus === 'confining') &&
+      paybackMonths <= 72
+    ) {
+      viabilityLabel = 'Seasonal Perched (Drought Risk)';
+    }
 
     return {
       isDry: false,
@@ -2165,6 +2447,7 @@ export function createHydroMath(gridData, vectorsData) {
       effectiveYieldHr: siteYieldHr,
       effectiveYieldDay: siteYieldDay,
       depthStatus,
+      reliability,
       tdhM,
       pumpKw,
       solarKwp,
@@ -2473,6 +2756,8 @@ export function createHydroMath(gridData, vectorsData) {
           tier2_deep_basin_role: site.tier2?.deepBasinRole ?? null,
           tier2_custom_calibrated: site.tier2?.customCalibrated ?? false,
           first_water_strike_m: curve ? curve.wslM : null,
+          dry_surface_m: curve ? curve.drySurfaceM : null,
+          perched_zone: curve ? curve.perchedZone : null,
           is_confined_aquifer: curve ? curve.isConfined : null,
           ves_anchored: curve ? curve.vesAnchored : false,
           subsurface_layers: curve ? curve.layers : [],

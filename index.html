@@ -23,7 +23,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 
     <!-- App Stylesheet -->
-    <link rel="stylesheet" href="./css/app.css?v=20261210d2">
+    <link rel="stylesheet" href="./css/app.css?v=20261210d3">
 
     <!-- Three.js ESM Import Map -->
     <script type="importmap">
@@ -477,7 +477,10 @@
                                 <span id="yd-stratum-dot" class="yd-stratum-dot"></span>
                                 <strong id="yd-stratum-name">--</strong>
                             </div>
-                            <span id="yd-stratum-k" class="yd-stratum-meta mono-val">K -- m/d · T -- m²/d</span>
+                            <div class="yd-stratum-tail">
+                                <span id="yd-reliability-tag" class="yd-reliability-tag yd-rel-permanent">--</span>
+                                <span id="yd-stratum-k" class="yd-stratum-meta mono-val">K -- m/d · T -- m²/d</span>
+                            </div>
                         </div>
                         <div class="yd-stats-grid">
                             <div class="mini-stat">
@@ -1251,8 +1254,8 @@
                     </section>
 
                     <section class="method-section">
-                        <h3>8. Geology-Driven Layered Subsurface &amp; Yield vs. Drill Depth Model</h3>
-                        <p>Borehole yield sensitivity integrates site-specific subsurface stratigraphy T(z) = ∫ K(ζ) dζ across discrete lithologic layers calibrated so cumulative transmissivity from First Water Strike (WSL) to recommended depth z_rec matches site aquifer transmissivity, anchored by nearby Schlumberger VES geoelectric horizons when within range (≤20 km). Confined formations (Trap Basalt over VOLC_ART, Taleex anhydrite-gypsum seals, and tight Auradu/Karkar carbonate caps) enforce an impermeable caprock interval between piezometric SWL and WSL (WSL &gt; SWL) where yield stays strictly 0 m³/hr until breaching the confining unit. Below WSL, inflow ramps smoothly over top pump submergence without discontinuous jumps at SWL or WSL, integrates high-permeability karst or sandstone corridors to z_rec, and transitions to asymptotic diminishing returns capped at crystalline basement. Cliff-free P10–P90 envelopes taper uncertainty smoothly from WSL with shifted strike bounds, while flow-weighted TDS integrates layer salinity weights plus coastal seawater wedge or evaporite brine escalation upon over-drilling.</p>
+                        <h3>8. FAO SWALIM &amp; BGS Perched-Aquifer + Deep-Regional Subsurface Model</h3>
+                        <p>Borehole yield vs. depth integrates two coupled hydrogeological regimes calibrated against FAO SWALIM and British Geological Survey (BGS) Africa Groundwater Atlas data for Somaliland &amp; Puntland. Only the shallow topsoil/caliche crust (0..drySurfaceM, ~4–13 m) is strictly dry (0 m³/hr); beneath it, seasonal perched aquifers in togga alluvium, weathered regolith/saprolite, gypsum-trapped pockets, and Auradu epikarst (drySurfaceM..perchedBaseM) yield 0.2–8 m³/hr controlled by TWI, recharge, vegetation moisture, clay-lens trapping, and fracture density—surging after Gu/Deyr rains (P90) and prone to Jilaal drought depletion (P10). Intermediate unsaturated vadose rock (perchedBaseM..SWL) and confined caprock seals (SWL..WSL where WSL &gt; SWL in Trap Basalt VOLC_ART, Taleex evaporites, and massive Auradu/Karkar caps) contribute zero new inflow and gently taper shallow perched storage without discontinuous drops. Below First Water Strike (WSL), deep regional aquifer hydraulics integrate T(z) = ∫ K(ζ) dζ across site-specific strata calibrated to regional transmissivity and ≤20 km Schlumberger VES horizons, blending smoothly from shallow residual yield at WSL to full design yield at z_rec, transitioning to basement-capped diminishing returns, cliff-free P10–P90 envelopes, and flow-weighted TDS salinity escalation.</p>
                     </section>
                 </div>
 
@@ -1410,6 +1413,6 @@
         </footer>
     </section>
 
-    <script type="module" src="./js/main.js?v=20261210d2"></script>
+    <script type="module" src="./js/main.js?v=20261210d3"></script>
 </body>
 </html>

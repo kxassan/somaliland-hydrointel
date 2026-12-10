@@ -2583,6 +2583,24 @@ body.mode-3d-active .leaflet-bottom.leaflet-right {
     border: 1px solid rgba(244, 63, 94, 0.48);
 }
 
+.yd-status-perched {
+    background: linear-gradient(135deg, rgba(20, 184, 166, 0.22), rgba(245, 158, 11, 0.14));
+    color: #5eead4;
+    border: 1px solid rgba(45, 212, 191, 0.52);
+}
+
+.yd-status-vadose {
+    background: rgba(245, 158, 11, 0.18);
+    color: #fbbf24;
+    border: 1px solid rgba(245, 158, 11, 0.46);
+}
+
+.yd-status-confining {
+    background: rgba(139, 92, 246, 0.2);
+    color: #c4b5fd;
+    border: 1px solid rgba(139, 92, 246, 0.48);
+}
+
 .yd-status-marginal {
     background: rgba(249, 115, 22, 0.2);
     color: #fdba74;
@@ -2750,6 +2768,44 @@ body.mode-3d-active .leaflet-bottom.leaflet-right {
     border: 1px solid rgba(56, 189, 248, 0.35);
     vertical-align: middle;
     white-space: nowrap;
+}
+
+.yd-stratum-tail {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    min-width: 0;
+}
+
+.yd-reliability-tag {
+    display: inline-flex;
+    align-items: center;
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 1.5px 6px;
+    border-radius: 999px;
+    white-space: nowrap;
+    line-height: 1.25;
+    flex-shrink: 0;
+}
+
+.yd-rel-dry {
+    background: rgba(244, 63, 94, 0.18);
+    color: #fda4af;
+    border: 1px solid rgba(244, 63, 94, 0.45);
+}
+
+.yd-rel-seasonal {
+    background: rgba(245, 158, 11, 0.18);
+    color: #fcd34d;
+    border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.yd-rel-permanent {
+    background: rgba(16, 185, 129, 0.18);
+    color: #6ee7b7;
+    border: 1px solid rgba(16, 185, 129, 0.45);
 }
 
 .yd-stratum-meta {
@@ -4212,6 +4268,11 @@ body.drawer-collapsed .leaflet-bottom.leaflet-right {
     #yd-stratum-strip {
         padding: 6px 8px;
         gap: 4px 6px;
+    }
+
+    .yd-stratum-tail {
+        width: 100%;
+        justify-content: space-between;
     }
 
     .yd-stratum-meta {
