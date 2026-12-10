@@ -4363,6 +4363,33 @@ export function createUIController({ gridData, vectorsData, hydroMath, mapEngine
       cmdRo.observe(dom.commandBar);
     }
     window.addEventListener('resize', syncCommandBarHeight);
+    window.visualViewport?.addEventListener('resize', syncCommandBarHeight);
+
+    // Prevent browser/trackpad pinch-zoom from scaling the HUD overlay outside the viewport
+    const appShell = document.querySelector('.app-shell') || document.body;
+    appShell.addEventListener(
+      'wheel',
+      (e) => {
+        if (e.ctrlKey) {
+          e.preventDefault();
+        }
+      },
+      { passive: false }
+    );
+    window.addEventListener(
+      'gesturestart',
+      (e) => {
+        e.preventDefault();
+      },
+      { passive: false }
+    );
+    window.addEventListener(
+      'gesturechange',
+      (e) => {
+        e.preventDefault();
+      },
+      { passive: false }
+    );
 
     for (const btn of dom.tabButtons) {
       btn.addEventListener('click', () => setActiveTab(btn.dataset.tab));
